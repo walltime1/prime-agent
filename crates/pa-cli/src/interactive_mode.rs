@@ -328,7 +328,7 @@ async fn run_agents_view_flow(
             show_hardware_cursor: base
                 .client_settings
                 .as_ref()
-                .is_some_and(|settings| settings.show_hardware_cursor()),
+                .is_some_and(|settings| settings.snapshot().show_hardware_cursor),
             incident_notice_state: incident_notice_state.take(),
             // The base a saved reply's resume derives from.
             create_config: base.create_config(),

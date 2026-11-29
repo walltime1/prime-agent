@@ -338,7 +338,9 @@ impl SessionUi {
                             self.note("/factory is not available in this client yet", view);
                             return Ok(());
                         };
-                        if let Err(error) = settings.set_factory_enabled(true) {
+                        if let Err(error) = settings.apply(
+                            crate::client_settings::ClientSettingUpdate::FactoryEnabled(true),
+                        ) {
                             self.error_row(&format!("{error:#}"), view);
                             return Ok(());
                         }
@@ -403,7 +405,9 @@ impl SessionUi {
                             self.note("/factory is not available in this client yet", view);
                             return Ok(());
                         };
-                        if let Err(error) = settings.set_factory_enabled(false) {
+                        if let Err(error) = settings.apply(
+                            crate::client_settings::ClientSettingUpdate::FactoryEnabled(false),
+                        ) {
                             self.error_row(&format!("{error:#}"), view);
                             return Ok(());
                         }
@@ -417,7 +421,7 @@ impl SessionUi {
                             self.note("/factory is not available in this client yet", view);
                             return Ok(());
                         };
-                        if settings.factory_enabled() {
+                        if settings.snapshot().factory_enabled {
                             self.note(
                                 "The factory is enabled. Run /factory off to disable it.",
                                 view,
@@ -1011,7 +1015,7 @@ impl SessionUi {
         let skills = if self
             .client_settings
             .as_ref()
-            .is_none_or(|settings| settings.enable_skill_commands())
+            .is_none_or(|settings| settings.snapshot().enable_skill_commands)
         {
             self.skill_commands_cache.clone()
         } else {

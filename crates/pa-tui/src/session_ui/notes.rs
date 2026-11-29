@@ -133,7 +133,7 @@ impl SessionUi {
             || !self
                 .client_settings
                 .as_ref()
-                .is_none_or(|settings| settings.warnings_anthropic_extra_usage())
+                .is_none_or(|settings| settings.snapshot().warnings_anthropic_extra_usage)
         {
             return;
         }
@@ -182,7 +182,7 @@ impl SessionUi {
         let Some(settings) = self.client_settings.clone() else {
             return;
         };
-        if !settings.telemetry_notice_due() {
+        if !settings.snapshot().telemetry_notice_due {
             return;
         }
         view.push_entry(ChatEntry::Status {
@@ -192,7 +192,8 @@ impl SessionUi {
                 .to_string(),
             kind: StatusKind::Info,
         });
-        let _ = settings.set_telemetry_notice_shown();
+        let _ =
+            settings.apply(crate::client_settings::ClientSettingUpdate::MarkTelemetryNoticeShown);
         self.dirty = true;
     }
 
@@ -207,7 +208,7 @@ impl SessionUi {
         let warnings_enabled = self
             .client_settings
             .as_ref()
-            .is_none_or(|settings| settings.warnings_anthropic_extra_usage());
+            .is_none_or(|settings| settings.snapshot().warnings_anthropic_extra_usage);
         if !warnings_enabled || provider != Some("anthropic") {
             return;
         }
