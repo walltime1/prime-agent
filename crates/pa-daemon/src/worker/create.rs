@@ -203,21 +203,32 @@ impl Worker {
         // The fresh arms defer their creation prefix to after the startup scope
         // registers, so a fresh `--models` session persists the scoped startup pick.
         let mut fresh_prefix = FreshPrefixPlan::None;
-        let (settings, trace_consent) = pa_core::agent_traces::ContinuousTraceUpload::load_settings(
-            std::path::Path::new(&cwd),
-            &self.config.agent_dir,
-        );
-        let traces = |path: &std::path::Path| match pa_core::agent_traces::CONTINUOUS_TRACE_UPLOADS
-        {
-            pa_core::agent_traces::TraceUploadPolicy::Disabled => None,
+        let (settings, trace_consent) = match pa_core::agent_traces::CONTINUOUS_TRACE_UPLOADS {
+            pa_core::agent_traces::TraceUploadPolicy::Disabled => (
+                pa_core::settings::SettingsManager::create(
+                    std::path::Path::new(&cwd),
+                    &self.config.agent_dir,
+                ),
+                None,
+            ),
             pa_core::agent_traces::TraceUploadPolicy::Enabled => {
+                let (settings, consent) =
+                    pa_core::agent_traces::ContinuousTraceUpload::load_settings(
+                        std::path::Path::new(&cwd),
+                        &self.config.agent_dir,
+                    );
+                (settings, Some(consent))
+            }
+        };
+        let traces = |path: &std::path::Path| {
+            trace_consent.as_ref().and_then(|consent| {
                 pa_core::agent_traces::ContinuousTraceUpload::install(
                     std::path::Path::new(&cwd),
                     &self.config.agent_dir,
                     Some(path),
-                    trace_consent.clone(),
+                    consent.clone(),
                 )
-            }
+            })
         };
         let mut store = match (&session_path, no_session) {
             (Some(path), false) if path.exists() => {

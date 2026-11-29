@@ -6,8 +6,8 @@ use pa_core::update::version::UpdateChannel;
 use crate::config::{get_agent_dir, APP_NAME, CONFIG_DIR_NAME};
 
 use crate::public_command::{
-    DAEMON_UPDATE_RESTART_COORDINATOR_FLAG, DAEMON_UPDATE_RESTART_ORIGIN_FLAG,
-    DAEMON_UPDATE_RESTART_STATUS_FLAG, UPDATES_DISABLED_NOTICE,
+    is_self_update_source, DAEMON_UPDATE_RESTART_COORDINATOR_FLAG,
+    DAEMON_UPDATE_RESTART_ORIGIN_FLAG, DAEMON_UPDATE_RESTART_STATUS_FLAG, UPDATES_DISABLED_NOTICE,
 };
 
 /// Result of running a package command: printed output is handled here, and the
@@ -26,10 +26,6 @@ fn fail(message: &str, hint: Option<&str>) -> PackageCommandOutcome {
         eprintln!("{hint}");
     }
     PackageCommandOutcome { exit_code: Some(1) }
-}
-
-fn is_self_update_source(source: &str) -> bool {
-    source == "self" || source == "pi" || source == APP_NAME
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -673,6 +669,7 @@ mod tests {
             &["update", "--self"],
             &["update", "--extensions"],
             &["update", "--rollback"],
+            &["update", "--nightly"],
         ] {
             let dir = tempfile::tempdir().unwrap();
             let mut manager = sandbox_manager(dir.path());

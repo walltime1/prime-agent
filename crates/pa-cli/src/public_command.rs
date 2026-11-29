@@ -552,7 +552,7 @@ fn run_package(args: &[String]) -> PublicCommandResult {
     }
 }
 
-fn is_self_update_source(source: &str) -> bool {
+pub(crate) fn is_self_update_source(source: &str) -> bool {
     source == "self" || source == "pi" || source == APP_NAME
 }
 

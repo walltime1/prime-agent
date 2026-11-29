@@ -311,27 +311,40 @@ fn consume_leading_every_schedule(text: &str) -> Option<(String, String)> {
     let lower = text.to_lowercase();
     for prefix in ["every ", "each "] {
         if let Some(rest) = lower.strip_prefix(prefix) {
-            let first_token = rest.split_whitespace().next()?;
-            let Some((_, unit)) = split_amount_unit(first_token) else {
+            let mut tokens = rest.split_whitespace();
+            let first_token = tokens.next()?;
+            let (_, unit) = split_amount_unit(first_token)?;
+            let (interval, consumed) = if !unit.is_empty() && unit_multiplier(unit, true).is_some()
+            {
+                (
+                    format!("{} {}", prefix.trim(), first_token),
+                    prefix.len() + first_token.len(),
+                )
+            } else if unit.is_empty() {
+                let second_token = tokens.next()?;
+                if unit_multiplier(second_token, true).is_none() {
+                    continue;
+                }
+                let after_first = &rest[first_token.len()..];
+                let ws_len = after_first.len() - after_first.trim_start().len();
+                let consumed = prefix.len() + first_token.len() + ws_len + second_token.len();
+                (
+                    format!("{} {} {}", prefix.trim(), first_token, second_token),
+                    consumed,
+                )
+            } else {
                 continue;
             };
-            if unit.is_empty() || unit_multiplier(unit, true).is_none() {
-                continue;
-            }
-            {
-                let consumed = prefix.len() + first_token.len();
-                let consumed = consumed.min(text.len());
-                let remainder = text[consumed..].trim();
-                // Strip a standalone "--" separator, never a flag.
-                let remainder = remainder
-                    .strip_prefix("--")
-                    .filter(|after| after.is_empty() || after.starts_with(char::is_whitespace))
-                    .map_or(remainder, str::trim)
-                    .trim()
-                    .to_string();
-                let interval = format!("{} {}", prefix.trim(), first_token);
-                return Some((interval, remainder));
-            }
+            let consumed = consumed.min(text.len());
+            let remainder = text[consumed..].trim();
+            // Strip a standalone "--" separator, never a flag.
+            let remainder = remainder
+                .strip_prefix("--")
+                .filter(|after| after.is_empty() || after.starts_with(char::is_whitespace))
+                .map_or(remainder, str::trim)
+                .trim()
+                .to_string();
+            return Some((interval, remainder));
         }
     }
     None
@@ -403,6 +416,26 @@ mod tests {
         assert_eq!(
             parse_heartbeat_command("--deliver follow_up every 5m check CI").unwrap(),
             set("every 5m", "check CI", Some(HeartbeatDelivery::FollowUp))
+        );
+    }
+
+    #[test]
+    fn detached_interval_units_and_non_unit_words() {
+        assert_eq!(
+            parse_heartbeat_command("/heartbeat every 5 m check CI").unwrap(),
+            set("every 5 m", "check CI", None)
+        );
+        assert_eq!(
+            parse_heartbeat_command("/heartbeat --steer every 10 minutes look around").unwrap(),
+            set(
+                "every 10 minutes",
+                "look around",
+                Some(HeartbeatDelivery::Steer)
+            )
+        );
+        assert_eq!(
+            parse_heartbeat_command("/heartbeat every 5 dogs bark").unwrap(),
+            set("every 5m", "every 5 dogs bark", None)
         );
     }
 }
