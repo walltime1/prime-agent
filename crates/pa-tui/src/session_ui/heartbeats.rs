@@ -54,6 +54,105 @@ impl SessionUi {
         Ok(())
     }
 
+    /// `/heartbeat [status|pause|resume|stop|...]`: the session's own heartbeat through the
+    /// daemon's `heartbeat_get` / `heartbeat_set` / `heartbeat_update`, then the same catalog
+    /// refresh the `/heartbeats` view triggers.
+    pub(crate) async fn run_heartbeat_command(&mut self, args: &str, view: &mut AgentView) {
+        use crate::heartbeat_command::{
+            parse_heartbeat_command, HeartbeatCommand, HeartbeatUpdateAction,
+        };
+        let command = match parse_heartbeat_command(args) {
+            Ok(command) => command,
+            Err(usage) => {
+                view.editor.set_text(&format!("/heartbeat {args}"));
+                self.error_row(&usage, view);
+                return;
+            }
+        };
+        let active_session_id = self.active_session_id.clone();
+        let (request, success_prefix) = match &command {
+            HeartbeatCommand::Status => (
+                DaemonCommand::HeartbeatGet {
+                    id: None,
+                    active_session_id,
+                    rest: Map::default(),
+                },
+                "Heartbeat",
+            ),
+            HeartbeatCommand::Update(action) => (
+                DaemonCommand::HeartbeatUpdate {
+                    id: None,
+                    active_session_id,
+                    action: Value::String(action.as_wire().to_string()),
+                    rest: Map::default(),
+                },
+                match action {
+                    HeartbeatUpdateAction::Pause => "Heartbeat paused",
+                    HeartbeatUpdateAction::Resume => "Heartbeat resumed",
+                    HeartbeatUpdateAction::Clear => "Heartbeat stopped",
+                },
+            ),
+            HeartbeatCommand::Set {
+                schedule,
+                instruction,
+                delivery_mode,
+            } => (
+                DaemonCommand::HeartbeatSet {
+                    id: None,
+                    active_session_id,
+                    schedule: schedule.clone(),
+                    prompt: instruction.clone(),
+                    delivery_mode: delivery_mode.map(|mode| Value::String(mode.to_string())),
+                    promote_owned_session: None,
+                    rest: Map::default(),
+                },
+                "Heartbeat set",
+            ),
+        };
+        let data = match self
+            .bounded_request(Duration::from_millis(UI_REQUEST_TIMEOUT_MS), request)
+            .await
+        {
+            Ok(data) => data,
+            Err(error) => {
+                self.error_row(&format!("{error:#}"), view);
+                return;
+            }
+        };
+        if let Some(job) = data
+            .get("heartbeat")
+            .and_then(crate::heartbeats_picker::parse_heartbeat_job)
+        {
+            let delivery = if job.delivery_mode.as_deref() == Some("follow_up") {
+                "follow-up"
+            } else {
+                "steer"
+            };
+            let paused = if job.status == "paused" {
+                " (paused)"
+            } else {
+                ""
+            };
+            self.note(
+                &format!(
+                    "{success_prefix}{paused}: {} · {delivery} · {}",
+                    job.schedule_expression, job.prompt
+                ),
+                view,
+            );
+        } else {
+            let text = match command {
+                HeartbeatCommand::Update(HeartbeatUpdateAction::Pause) => "No heartbeat to pause",
+                HeartbeatCommand::Update(HeartbeatUpdateAction::Resume) => "No heartbeat to resume",
+                HeartbeatCommand::Update(HeartbeatUpdateAction::Clear) => "No heartbeat to stop",
+                HeartbeatCommand::Status | HeartbeatCommand::Set { .. } => "No heartbeat is set",
+            };
+            self.note(text, view);
+        }
+        self.spawn_heartbeat_refresh();
+        self.dirty = true;
+    }
+
     /// Run one heartbeat management request: the daemon owns the job; the updated job (or the
     /// stop's removal) patches the open view locally, and a failure surfaces as the view's error
     /// row.

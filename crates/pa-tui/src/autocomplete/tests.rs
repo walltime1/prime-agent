@@ -83,22 +83,22 @@ fn hidden_commands_drop_rows_from_the_menu() {
     );
 }
 
-/// `/update` stays VISIBLE: the fast filter is the only hidden-command policy.
+/// `/context` stays VISIBLE: the fast filter is the only hidden-command policy.
 #[test]
-fn update_lists_in_the_menu_under_every_hidden_set() {
+fn context_lists_in_the_menu_under_every_hidden_set() {
     let mut provider = provider("/tmp");
-    let visible = provider.get_suggestions(&["/up".to_string()], 0, 3, false);
+    let visible = provider.get_suggestions(&["/cont".to_string()], 0, 3, false);
     let items = ready(visible).items;
     assert!(
-        items.iter().any(|item| item.value == "update"),
-        "update lists by default: {items:?}"
+        items.iter().any(|item| item.value == "context"),
+        "context lists by default: {items:?}"
     );
     provider.set_hidden_commands(std::collections::HashSet::from(["fast".to_string()]));
-    let visible = provider.get_suggestions(&["/up".to_string()], 0, 3, false);
+    let visible = provider.get_suggestions(&["/cont".to_string()], 0, 3, false);
     let items = ready(visible).items;
     assert!(
-        items.iter().any(|item| item.value == "update"),
-        "update stays listed under the fast filter: {items:?}"
+        items.iter().any(|item| item.value == "context"),
+        "context stays listed under the fast filter: {items:?}"
     );
 }
 

@@ -3,7 +3,7 @@
 //! fullscreen toggle is retired (the operator's 2026-09-28 ruling removed
 //! the setting and the command).
 use super::{
-    key_event_to_id, AgentView, DaemonCommand, Duration, KeyEvent, Map, PathBuf, Result, SessionUi,
+    key_event_to_id, AgentView, DaemonCommand, Duration, KeyEvent, Map, Result, SessionUi,
     StatusKind, Value, UI_REQUEST_TIMEOUT_MS,
 };
 
@@ -20,25 +20,9 @@ pub(super) enum PendingConfirm {
     /// The import's stored session cwd is gone: `Yes` retries with the
     /// fallback cwd.
     ImportCwdFallback { path: String, fallback_cwd: String },
-    /// `/update`: `Yes` spawns the out-of-band installer run (the confirm
-    /// guards the binary replacement, not the session).
-    Update,
 }
 
 impl SessionUi {
-    /// The shipped CHANGELOG.md path: the package directory (`PI_PACKAGE_DIR`
-    /// wins, else the running executable's directory) plus `CHANGELOG.md`.
-    pub(super) fn changelog_path() -> std::path::PathBuf {
-        let package_dir = match std::env::var("PI_PACKAGE_DIR") {
-            Ok(dir) if !dir.is_empty() => PathBuf::from(dir),
-            _ => std::env::current_exe()
-                .ok()
-                .and_then(|exe| exe.parent().map(std::path::Path::to_path_buf))
-                .unwrap_or_else(|| PathBuf::from(".")),
-        };
-        package_dir.join("CHANGELOG.md")
-    }
-
     // Session import (/import)
 
     /// Parse the path, park the confirm, and let the panel answer it.
@@ -89,9 +73,6 @@ impl SessionUi {
                         }
                         Some(PendingConfirm::ImportCwdFallback { path, fallback_cwd }) => {
                             self.run_import(&path, Some(&fallback_cwd), view).await?;
-                        }
-                        Some(PendingConfirm::Update) => {
-                            self.spawn_update(view);
                         }
                         None => {}
                     }

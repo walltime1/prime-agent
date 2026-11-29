@@ -1,6 +1,6 @@
 //! Headless e2e for the read-only inline info panel (operator directive
 //! 2026-09-26): the flooding client commands (`/context`, `/session`,
-//! `/system-prompt`, `/logs`, `/changelog`, `/hotkeys`, `/list`) open the
+//! `/system-prompt`, `/logs`, `/hotkeys`, `/list`) open the
 //! docked panel; ESC closes it; `?` types into the editor (guide removed).
 #![cfg(unix)]
 #![warn(clippy::allow_attributes_without_reason)]
@@ -120,11 +120,6 @@ fn info_commands_open_inline_panels_that_esc_closes_without_transcript_rows() {
         // `/logs`: the client-side directory listing.
         submit("/logs"),
         wait_render("Directory:"),
-        key(KeyCode::Esc),
-        wait_gone(PANEL_HINT),
-        // `/changelog`: the What's New title rides the panel.
-        submit("/changelog"),
-        wait_render("What's New"),
         key(KeyCode::Esc),
         wait_gone(PANEL_HINT),
         // `/hotkeys`: the guide's rows ride the panel; End jumps to the guide's bottom.

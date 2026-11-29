@@ -16,7 +16,6 @@ use crate::menu_panel::{
 use crate::provider_auth::ProviderAuthOutcome;
 use crate::search_input::SearchInput;
 use crate::theme::{Theme, ThemeColor};
-use crate::traces::TraceLoginOutcome;
 use crate::{Line, Span};
 
 mod render;
@@ -117,12 +116,6 @@ pub enum AuthPanelRequest {
     },
     /// A `/mcp` view auth command settled: its status line applies.
     McpSettled { note: String },
-    /// The `/traces` login settled: the login's outcome applies. `gen` is matched against the
-    /// run loop's counter so a superseded run's late settle cannot clear a newer login.
-    TracesSettled {
-        outcome: TraceLoginOutcome,
-        gen: u64,
-    },
 }
 
 /// A login flow's cooperative cancel signal: the flag the blocking body polls before its

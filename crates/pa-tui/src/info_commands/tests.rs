@@ -124,29 +124,6 @@ fn system_prompt_body_splits_source_lines() {
 }
 
 #[test]
-fn changelog_missing_file_is_the_empty_state() {
-    assert_eq!(
-        changelog_markdown(std::path::Path::new("/no/such/CHANGELOG.md")),
-        "No changelog entries found."
-    );
-}
-
-#[test]
-fn changelog_parses_and_orders_newest_first() {
-    let dir = tempfile::tempdir().expect("tempdir");
-    let path = dir.path().join("CHANGELOG.md");
-    std::fs::write(
-        &path,
-        "# Changelog\n\nintro before any version is dropped\n\n## [0.9.4] - 2026-09-01\n\n- Older entry.\n\n## Unreleased\n\ndropped: no version\n\n## [0.9.5] - 2026-09-15\n\n- Newer entry.\n- Second line.\n",
-    )
-    .expect("write changelog");
-    assert_eq!(
-        changelog_markdown(&path),
-        "## [0.9.5] - 2026-09-15\n\n- Newer entry.\n- Second line.\n\n## [0.9.4] - 2026-09-01\n\n- Older entry."
-    );
-}
-
-#[test]
 fn context_tree_root_only_matches_ts() {
     let tree = json(
         r#"{

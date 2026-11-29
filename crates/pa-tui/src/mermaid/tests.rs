@@ -818,19 +818,19 @@ fn shared_target_tags_share_one_arrow() {
     assert_eq!(
         plain("graph TD\n A --> B\n B --> C\n B --> A\n C --> A"),
         [
-            "        ┌───┐",
-            " (a)(b)▶│ A │",
-            "        └─┬─┘",
-            "          │",
-            "          ▼",
-            "        ┌───┐",
-            "        │ B ├(a)",
-            "        └─┬─┘",
-            "          │",
-            "          ▼",
-            "        ┌───┐",
-            "        │ C ├(b)",
-            "        └───┘",
+            "         ┌───┐",
+            " (a) (b)▶│ A │",
+            "         └─┬─┘",
+            "           │",
+            "           ▼",
+            "         ┌───┐",
+            "         │ B ├(a)",
+            "         └─┬─┘",
+            "           │",
+            "           ▼",
+            "         ┌───┐",
+            "         │ C ├(b)",
+            "         └───┘",
         ]
         .join("\n")
     );
@@ -2027,4 +2027,74 @@ fn state_labels_are_drawn_in_full_inkling() {
         .filter(|label| !text.contains(label))
         .collect();
     assert_eq!(missing, Vec::<&str>::new(), "{text}");
+}
+
+#[test]
+fn quoted_label_may_span_lines() {
+    let src = "flowchart BT\n    T[\"pa-types\n    shared\"]\n    C[\"pa-core\n    engine\"]\n    T --> C";
+    assert_eq!(
+        plain(src),
+        [
+            " ┌────────────────┐",
+            " │ pa-core engine │",
+            " └────────────────┘",
+            "          ▲",
+            "          │",
+            " ┌────────┴────────┐",
+            " │ pa-types shared │",
+            " └─────────────────┘",
+        ]
+        .join("\n")
+    );
+}
+
+#[test]
+fn comment_with_unclosed_quote_does_not_swallow_following_lines() {
+    let with_comment = "flowchart TD\n    %% note: \"unclosed\n    A --> B";
+    let without_comment = "flowchart TD\n    A --> B";
+    assert_eq!(plain(with_comment), plain(without_comment));
+}
+
+#[test]
+fn sequence_message_with_odd_quote_does_not_swallow_next_message() {
+    let src = "sequenceDiagram\n    Alice->>Bob: 5\" screen\n    Bob->>Alice: ok";
+    let text = plain(src);
+    assert!(text.contains("5\" screen"), "{text}");
+    assert!(text.contains("ok"), "{text}");
+}
+
+#[test]
+fn unclosed_quote_without_closer_does_not_swallow_following_lines() {
+    let src = "flowchart TD\n    A[\"unclosed\n    B[ok]\n    C[done]\n    B --> C";
+    let text = plain(src);
+    assert!(text.contains("ok"), "{text}");
+    assert!(text.contains("done"), "{text}");
+}
+
+#[test]
+fn connector_tags_stack_on_tall_boxes() {
+    let src = "\
+flowchart TD
+    subgraph Top
+        A1 --> A2
+    end
+    subgraph Bottom
+        B1 --> B2
+    end
+    Top --> Bottom
+    Bottom -->|first| Top
+    Bottom -->|second| Top";
+    let text = plain(src);
+    assert!(!text.contains(")("), "tags must not concatenate:\n{text}");
+    assert!(text.contains("(a: first)▶"), "{text}");
+    assert!(text.contains("(b: second)▶"), "{text}");
+    assert!(text.contains("├(a)"), "{text}");
+    assert!(text.contains("├(b)"), "{text}");
+}
+
+#[test]
+fn vertical_edge_label_has_space_after_arrowhead() {
+    let text = plain("flowchart TD\n    A -->|calls| B");
+    assert!(text.contains("▼ calls"), "{text}");
+    assert!(!text.contains("▼calls"), "{text}");
 }

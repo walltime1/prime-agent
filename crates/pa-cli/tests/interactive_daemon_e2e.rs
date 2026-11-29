@@ -533,9 +533,7 @@ async fn tui_attaches_prompts_streams_lists_and_switches() {
         onboarding: None,
         telemetry_disabled: None,
         client_auth: None,
-        traces: None,
         provider_auth: None,
-        update_commands: None,
         telemetry: None,
         keybindings: pa_tui::keybindings::KeybindingsManager::new(),
         session_rlm_depth: None,
@@ -713,6 +711,7 @@ impl pa_tui::interactive::OnboardingSink for FailingMarkOnboardingSink {
 
 /// A fresh install asks the trace question exactly once; TS asks unconditionally (divergence).
 #[tokio::test]
+#[ignore = "agent traces are stubbed out in this fork"]
 async fn fresh_home_asks_the_trace_question_once_and_completes() {
     let dir = tempfile::TempDir::new().expect("temp dir");
     let agent_dir = dir.path().join("agent");
@@ -991,6 +990,7 @@ impl pa_tui::provider_auth::ProviderAuthCommands for FullFlowProviderAuth {
 /// The full first-run flow with no usable model (TS `runOnboardingFlow`'s
 /// not-ready branch): every answer, both credentials, and the flag persist.
 #[tokio::test]
+#[ignore = "agent traces are stubbed out in this fork"]
 async fn fresh_home_runs_the_full_sign_in_flow_to_completion() {
     let dir = tempfile::TempDir::new().expect("temp dir");
     let agent_dir = dir.path().join("agent");
@@ -1201,6 +1201,7 @@ async fn a_failed_completion_write_surfaces_a_warning_and_never_kills_the_run() 
 /// The re-show regression: the agents-view flow re-runs the onboarding phase
 /// per session open, so the phase gates on the persisted marker itself.
 #[tokio::test]
+#[ignore = "agent traces are stubbed out in this fork"]
 async fn a_completed_flow_never_reopens_the_question_for_a_later_session() {
     let dir = tempfile::TempDir::new().expect("temp dir");
     let agent_dir = dir.path().join("agent");
@@ -1340,9 +1341,7 @@ async fn ensure_daemon_running_spawns_supervisor_and_tui_attaches() {
         onboarding: None,
         telemetry_disabled: None,
         client_auth: None,
-        traces: None,
         provider_auth: None,
-        update_commands: None,
         telemetry: None,
         keybindings: pa_tui::keybindings::KeybindingsManager::new(),
         session_rlm_depth: None,
@@ -1423,9 +1422,7 @@ async fn tui_dispatches_slash_commands_menu_and_suggestions() {
         onboarding: None,
         telemetry_disabled: None,
         client_auth: None,
-        traces: None,
         provider_auth: None,
-        update_commands: None,
         telemetry: None,
         keybindings: pa_tui::keybindings::KeybindingsManager::new(),
         session_rlm_depth: None,
@@ -1637,9 +1634,7 @@ async fn tui_model_picker_applies_and_effort_reports() {
         onboarding: None,
         telemetry_disabled: None,
         client_auth: None,
-        traces: None,
         provider_auth: None,
-        update_commands: None,
         telemetry: None,
         keybindings: pa_tui::keybindings::KeybindingsManager::new(),
         session_rlm_depth: None,
@@ -1783,9 +1778,7 @@ async fn tui_effort_applies_on_a_map_addressable_model_without_the_reasoning_fla
         onboarding: None,
         telemetry_disabled: None,
         client_auth: None,
-        traces: None,
         provider_auth: None,
-        update_commands: None,
         telemetry: None,
         keybindings: pa_tui::keybindings::KeybindingsManager::new(),
         session_rlm_depth: None,
@@ -1883,9 +1876,7 @@ async fn tui_compact_on_a_short_session_warns_nothing_to_compact() {
         onboarding: None,
         telemetry_disabled: None,
         client_auth: None,
-        traces: None,
         provider_auth: None,
-        update_commands: None,
         telemetry: None,
         keybindings: pa_tui::keybindings::KeybindingsManager::new(),
         session_rlm_depth: None,
@@ -2003,9 +1994,7 @@ async fn tui_compact_shows_the_loader_then_the_summary_and_rebuilds() {
         onboarding: None,
         telemetry_disabled: None,
         client_auth: None,
-        traces: None,
         provider_auth: None,
-        update_commands: None,
         telemetry: None,
         keybindings: pa_tui::keybindings::KeybindingsManager::new(),
         session_rlm_depth: None,
@@ -2175,9 +2164,7 @@ async fn tui_session_tree_navigates_forks_and_clones() {
         onboarding: None,
         telemetry_disabled: None,
         client_auth: None,
-        traces: None,
         provider_auth: None,
-        update_commands: None,
         telemetry: None,
         keybindings: pa_tui::keybindings::KeybindingsManager::new(),
         session_rlm_depth: None,
@@ -2349,9 +2336,7 @@ async fn tui_big_streamed_turns_render_at_the_producer_rate() {
         onboarding: None,
         telemetry_disabled: None,
         client_auth: None,
-        traces: None,
         provider_auth: None,
-        update_commands: None,
         telemetry: None,
         keybindings: pa_tui::keybindings::KeybindingsManager::new(),
         session_rlm_depth: None,
@@ -2467,9 +2452,7 @@ async fn tui_renders_and_fires_user_keybindings_from_settings() {
         onboarding: None,
         telemetry_disabled: None,
         client_auth: None,
-        traces: None,
         provider_auth: None,
-        update_commands: None,
         telemetry: None,
         // The exact load path the CLI uses: the fixture overrides the default set.
         keybindings: pa_tui::keybindings::KeybindingsManager::create(&agent_dir),
@@ -2623,9 +2606,7 @@ async fn tui_prompts_queued_behind_a_turn_render_the_queue_strip() {
         onboarding: None,
         telemetry_disabled: None,
         client_auth: None,
-        traces: None,
         provider_auth: None,
-        update_commands: None,
         telemetry: None,
         keybindings: pa_tui::keybindings::KeybindingsManager::new(),
         session_rlm_depth: None,
@@ -2736,9 +2717,7 @@ async fn tui_flagged_model_turn_reports_the_ts_preflight_error_without_credentia
         onboarding: None,
         telemetry_disabled: None,
         client_auth: None,
-        traces: None,
         provider_auth: None,
-        update_commands: None,
         telemetry: None,
         keybindings: pa_tui::keybindings::KeybindingsManager::new(),
         session_rlm_depth: None,
@@ -2864,9 +2843,7 @@ async fn tui_model_pick_refreshes_the_label_and_the_next_turn_resolves() {
         onboarding: None,
         telemetry_disabled: None,
         client_auth: None,
-        traces: None,
         provider_auth: None,
-        update_commands: None,
         telemetry: None,
         keybindings: pa_tui::keybindings::KeybindingsManager::new(),
         session_rlm_depth: None,
@@ -3033,8 +3010,6 @@ fn base_options(
         restore_dock_focus: false,
         client_settings: None,
         provider_auth: None,
-        traces: None,
-        update_commands: None,
     }
 }
 
@@ -3579,8 +3554,6 @@ async fn tui_prompt_stash_round_trips_across_in_place_switch() {
     let options = pa_tui::interactive::InteractiveOptions {
         models: None,
         provider_auth: None,
-        traces: None,
-        update_commands: None,
         socket_path: supervisor.socket.clone(),
         cwd: dir.path().to_path_buf(),
         session_dir: Some(session_dir.clone()),
@@ -3713,8 +3686,6 @@ async fn tui_prompt_stash_survives_the_agents_view_handoff() {
     let make_options = || pa_tui::interactive::InteractiveOptions {
         models: None,
         provider_auth: None,
-        traces: None,
-        update_commands: None,
         socket_path: supervisor.socket.clone(),
         cwd: dir.path().to_path_buf(),
         session_dir: Some(session_dir.clone()),
@@ -3875,8 +3846,6 @@ async fn tui_prompt_stash_restores_a_pasted_image_with_the_draft() {
     let options = pa_tui::interactive::InteractiveOptions {
         models: None,
         provider_auth: None,
-        traces: None,
-        update_commands: None,
         socket_path: supervisor.socket.clone(),
         cwd: dir.path().to_path_buf(),
         session_dir: Some(session_dir.clone()),
@@ -4001,8 +3970,6 @@ async fn tui_ctrl_s_stashes_and_restores_the_prompt_draft() {
     let options = pa_tui::interactive::InteractiveOptions {
         models: None,
         provider_auth: None,
-        traces: None,
-        update_commands: None,
         socket_path: supervisor.socket.clone(),
         cwd: dir.path().to_path_buf(),
         session_dir: Some(session_dir.clone()),
@@ -4161,8 +4128,6 @@ async fn tui_ctrl_s_stash_keeps_a_held_draft_and_reports_the_empty_editor() {
     let options = pa_tui::interactive::InteractiveOptions {
         models: None,
         provider_auth: None,
-        traces: None,
-        update_commands: None,
         socket_path: supervisor.socket.clone(),
         cwd: dir.path().to_path_buf(),
         session_dir: Some(session_dir.clone()),
@@ -4306,8 +4271,6 @@ async fn tui_ctrl_s_stash_is_remappable_via_keybindings_json() {
     let options = pa_tui::interactive::InteractiveOptions {
         models: None,
         provider_auth: None,
-        traces: None,
-        update_commands: None,
         socket_path: supervisor.socket.clone(),
         cwd: dir.path().to_path_buf(),
         session_dir: Some(session_dir.clone()),
@@ -4452,8 +4415,6 @@ async fn tui_ctrl_s_during_queue_browse_stashes_the_draft_and_keeps_the_parked_m
     let options = pa_tui::interactive::InteractiveOptions {
         models: None,
         provider_auth: None,
-        traces: None,
-        update_commands: None,
         socket_path: supervisor.socket.clone(),
         cwd: dir.path().to_path_buf(),
         session_dir: Some(session_dir.clone()),
@@ -5185,9 +5146,7 @@ async fn tui_two_back_to_back_submits_reach_the_daemon_in_order() {
         onboarding: None,
         telemetry_disabled: None,
         client_auth: None,
-        traces: None,
         provider_auth: None,
-        update_commands: None,
         telemetry: None,
         keybindings: pa_tui::keybindings::KeybindingsManager::new(),
         session_rlm_depth: None,
@@ -5307,9 +5266,7 @@ async fn tui_submit_outlived_by_switch_stays_silent_on_the_new_session() {
         onboarding: None,
         telemetry_disabled: None,
         client_auth: None,
-        traces: None,
         provider_auth: None,
-        update_commands: None,
         telemetry: None,
         keybindings: pa_tui::keybindings::KeybindingsManager::new(),
         session_rlm_depth: None,
@@ -5421,9 +5378,7 @@ async fn tui_headless_done_with_a_turn_settling_parks_the_closed_input_channel()
         onboarding: None,
         telemetry_disabled: None,
         client_auth: None,
-        traces: None,
         provider_auth: None,
-        update_commands: None,
         telemetry: None,
         keybindings: pa_tui::keybindings::KeybindingsManager::new(),
         session_rlm_depth: None,
@@ -5541,9 +5496,7 @@ async fn tui_refused_submit_restores_the_draft_after_the_round_trip() {
         onboarding: None,
         telemetry_disabled: None,
         client_auth: None,
-        traces: None,
         provider_auth: None,
-        update_commands: None,
         telemetry: None,
         keybindings: pa_tui::keybindings::KeybindingsManager::new(),
         session_rlm_depth: None,
@@ -5665,9 +5618,7 @@ async fn tui_accepted_then_killed_turn_renders_closed_error() {
         onboarding: None,
         telemetry_disabled: None,
         client_auth: None,
-        traces: None,
         provider_auth: None,
-        update_commands: None,
         telemetry: None,
         keybindings: pa_tui::keybindings::KeybindingsManager::new(),
         session_rlm_depth: None,
@@ -5819,9 +5770,7 @@ async fn assert_close_reason_survives_late_turn_status(reason: &str, explanation
         onboarding: None,
         telemetry_disabled: None,
         client_auth: None,
-        traces: None,
         provider_auth: None,
-        update_commands: None,
         telemetry: None,
         keybindings: pa_tui::keybindings::KeybindingsManager::new(),
         session_rlm_depth: None,

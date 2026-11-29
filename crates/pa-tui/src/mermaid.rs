@@ -181,7 +181,7 @@ impl Graph {
 
 fn parse_graph(src: &str) -> Option<Graph> {
     let mut statements: Vec<String> = Vec::new();
-    for raw_line in src.lines() {
+    for raw_line in &logical_lines(src, StatementSplit::Everywhere) {
         split_statements(raw_line, &mut statements, StatementSplit::Everywhere);
     }
 
@@ -282,6 +282,54 @@ fn parse_subgraph_decl(rest: &str) -> (String, String) {
 enum StatementSplit {
     Everywhere,
     BeforeColon,
+}
+
+/// Source lines with a quoted string that runs past a line break joined into one line; Mermaid
+/// accepts such labels and the break renders like `<br>`, so it becomes a space.
+fn logical_lines(src: &str, split: StatementSplit) -> Vec<String> {
+    let raw_lines: Vec<&str> = src.lines().collect();
+    let mut lines: Vec<String> = Vec::with_capacity(raw_lines.len());
+    let mut i = 0;
+    while let Some(&first) = raw_lines.get(i) {
+        let mut in_quotes = false;
+        let mut j = i;
+        while let Some(&raw_line) = raw_lines.get(j) {
+            let mut chars = raw_line.chars().peekable();
+            let mut prev: Option<char> = None;
+            while let Some(c) = chars.next() {
+                if in_quotes {
+                    if c == '"' {
+                        in_quotes = false;
+                    }
+                } else {
+                    match c {
+                        '%' if chars.peek() == Some(&'%') => break,
+                        ':' if matches!(split, StatementSplit::BeforeColon) => break,
+                        '"' if !prev.is_some_and(char::is_alphanumeric) => in_quotes = true,
+                        _ => {}
+                    }
+                }
+                prev = Some(c);
+            }
+            j += 1;
+            if !in_quotes {
+                break;
+            }
+        }
+        if !in_quotes && j > i + 1 {
+            let mut joined = first.to_string();
+            for cont in raw_lines.get(i + 1..j).into_iter().flatten() {
+                joined.push(' ');
+                joined.push_str(cont.trim());
+            }
+            lines.push(joined);
+            i = j;
+        } else {
+            lines.push(first.to_string());
+            i += 1;
+        }
+    }
+    lines
 }
 
 fn split_statements(line: &str, out: &mut Vec<String>, split: StatementSplit) {
@@ -807,7 +855,7 @@ fn non_empty(s: String) -> Option<String> {
 
 fn parse_state(src: &str) -> Option<Graph> {
     let mut statements: Vec<String> = Vec::new();
-    for raw_line in src.lines() {
+    for raw_line in &logical_lines(src, StatementSplit::Everywhere) {
         split_statements(raw_line, &mut statements, StatementSplit::Everywhere);
     }
     let header = statements.first()?;
@@ -1054,7 +1102,7 @@ struct ClassInfo {
 
 fn parse_class(src: &str) -> Option<(Graph, Vec<ClassInfo>)> {
     let mut statements: Vec<String> = Vec::new();
-    for raw_line in src.lines() {
+    for raw_line in &logical_lines(src, StatementSplit::Everywhere) {
         split_statements(raw_line, &mut statements, StatementSplit::Everywhere);
     }
     let header = statements.first()?;
@@ -1329,7 +1377,7 @@ fn display_generics(s: &str) -> String {
 
 fn parse_er(src: &str) -> Option<(Graph, Vec<ClassInfo>)> {
     let mut statements: Vec<String> = Vec::new();
-    for raw_line in src.lines() {
+    for raw_line in &logical_lines(src, StatementSplit::Everywhere) {
         split_statements(raw_line, &mut statements, StatementSplit::Everywhere);
     }
     let header = statements.first()?;
@@ -1937,12 +1985,10 @@ enum NodeExtra {
 /// their two boxes instead of a long run to a lane at the canvas edge, which would pass other
 /// boxes and read as edges that do not exist.
 struct ConnectorTags {
-    /// Per node: its outgoing tagged edges, drawn right of the box (`├(a)(b)`).
+    /// Per node: its outgoing tagged edges, drawn right of the box (`├(a)`).
     outgoing: Vec<Vec<String>>,
-    /// Per node: its incoming tagged edges with their labels, drawn left of the box (`(a: retry)▶`).
-    incoming: Vec<Vec<String>>,
-    /// Per node: the head of its first incoming tagged edge.
-    head: Vec<Option<Head>>,
+    /// Per node: its incoming tagged edges with their labels and heads, drawn left of the box (`(a: retry)▶`).
+    incoming: Vec<Vec<(String, Head)>>,
 }
 
 impl ConnectorTags {
@@ -1953,7 +1999,6 @@ impl ConnectorTags {
         let mut tags = Self {
             outgoing: vec![Vec::new(); n],
             incoming: vec![Vec::new(); n],
-            head: vec![None; n],
         };
         for edge in &graph.edges {
             let adjacent = ranks
@@ -1969,32 +2014,42 @@ impl ConnectorTags {
                 out.push(format!("({name})"));
             }
             if let Some(inc) = tags.incoming.get_mut(edge.to) {
-                inc.push(match &edge.label {
+                let text = match &edge.label {
                     Some(label) => format!("({name}: {})", fit_label(label, MAX_LABEL)),
                     None => format!("({name})"),
-                });
-            }
-            if let Some(head) = tags.head.get_mut(edge.to) {
-                head.get_or_insert(edge.head_to);
+                };
+                inc.push((text, edge.head_to));
             }
         }
         tags
     }
 
     /// Columns the outgoing tags take right of `node`'s box.
-    fn right_width(&self, node: usize) -> usize {
-        self.outgoing
-            .get(node)
-            .map_or(0, |tags| tags.iter().map(|tag| tag.width()).sum())
+    fn right_width(&self, node: usize, box_h: usize) -> usize {
+        let interior = box_h.saturating_sub(2);
+        self.outgoing.get(node).map_or(0, |tags| {
+            if tags.is_empty() {
+                0
+            } else if tags.len() <= interior {
+                tags.iter().map(|tag| tag.width()).max().unwrap_or(0)
+            } else {
+                tags.iter().map(|tag| tag.width()).sum::<usize>() + tags.len().saturating_sub(1)
+            }
+        })
     }
 
     /// Columns the incoming tags and their arrow head take left of `node`'s box.
-    fn left_width(&self, node: usize) -> usize {
+    fn left_width(&self, node: usize, box_h: usize) -> usize {
+        let interior = box_h.saturating_sub(2);
         self.incoming.get(node).map_or(0, |tags| {
             if tags.is_empty() {
                 0
+            } else if tags.len() <= interior {
+                tags.iter().map(|(tag, _)| tag.width()).max().unwrap_or(0) + 1
             } else {
-                tags.iter().map(|tag| tag.width()).sum::<usize>() + 1
+                tags.iter().map(|(tag, _)| tag.width()).sum::<usize>()
+                    + tags.len().saturating_sub(1)
+                    + 1
             }
         })
     }
@@ -2098,7 +2153,10 @@ fn layout_canvas(
     let vertical = matches!(graph.dir, Dir::Down | Dir::Up);
     let tags = vertical.then(|| ConnectorTags::new(graph, &ranks, next_tag));
     let tag_right: Vec<usize> = (0..n)
-        .map(|i| tags.as_ref().map_or(0, |t| t.right_width(i)))
+        .map(|i| {
+            let h = box_h.get(i).copied().unwrap_or(0);
+            tags.as_ref().map_or(0, |t| t.right_width(i, h))
+        })
         .collect();
     let lay_w: Vec<usize> = box_w
         .iter()
@@ -2106,9 +2164,10 @@ fn layout_canvas(
         .enumerate()
         .map(|(i, (&w, &sl))| {
             let base = w + if sl > 0 { 2 * (sl + 3) } else { 0 };
+            let h = box_h.get(i).copied().unwrap_or(0);
             let side = tags
                 .as_ref()
-                .map_or(0, |t| t.left_width(i).max(t.right_width(i)));
+                .map_or(0, |t| t.left_width(i, h).max(t.right_width(i, h)));
             base.max(w + 2 * side)
         })
         .collect();
@@ -2218,22 +2277,51 @@ fn layout_canvas(
     }
     if let Some(tags) = &tags {
         for (idx, p) in placed.iter().enumerate() {
+            let interior = p.h.saturating_sub(2);
             if let Some(out) = tags.outgoing.get(idx).filter(|t| !t.is_empty()) {
-                canvas.junction(p.x + p.w - 1, p.cy, R);
-                draw_seq_text(&mut canvas, &out.concat(), p.x + p.w, p.cy, Cls::EdgeLabel);
+                if out.len() <= interior {
+                    let start_y = p.y + 1 + (interior - out.len()) / 2;
+                    for (k, tag) in out.iter().enumerate() {
+                        let y = start_y + k;
+                        canvas.junction(p.x + p.w - 1, y, R);
+                        draw_seq_text(&mut canvas, tag, p.x + p.w, y, Cls::EdgeLabel);
+                    }
+                } else {
+                    canvas.junction(p.x + p.w - 1, p.cy, R);
+                    draw_seq_text(&mut canvas, &out.join(" "), p.x + p.w, p.cy, Cls::EdgeLabel);
+                }
             }
             if let Some(inc) = tags.incoming.get(idx).filter(|t| !t.is_empty()) {
-                let text = inc.concat();
                 let arrow_x = p.x.saturating_sub(1);
-                let head = tags.head.get(idx).copied().flatten().unwrap_or(Head::Arrow);
-                canvas.set(arrow_x, p.cy, head_glyph(head, '▶'), Cls::Edge);
-                draw_seq_text(
-                    &mut canvas,
-                    &text,
-                    arrow_x.saturating_sub(text.width()),
-                    p.cy,
-                    Cls::EdgeLabel,
-                );
+                if inc.len() <= interior {
+                    let start_y = p.y + 1 + (interior - inc.len()) / 2;
+                    for (k, (tag, head)) in inc.iter().enumerate() {
+                        let y = start_y + k;
+                        canvas.set(arrow_x, y, head_glyph(*head, '▶'), Cls::Edge);
+                        draw_seq_text(
+                            &mut canvas,
+                            tag,
+                            arrow_x.saturating_sub(tag.width()),
+                            y,
+                            Cls::EdgeLabel,
+                        );
+                    }
+                } else {
+                    let text = inc
+                        .iter()
+                        .map(|(tag, _)| tag.as_str())
+                        .collect::<Vec<_>>()
+                        .join(" ");
+                    let head = inc.first().map_or(Head::Arrow, |(_, h)| *h);
+                    canvas.set(arrow_x, p.cy, head_glyph(head, '▶'), Cls::Edge);
+                    draw_seq_text(
+                        &mut canvas,
+                        &text,
+                        arrow_x.saturating_sub(text.width()),
+                        p.cy,
+                        Cls::EdgeLabel,
+                    );
+                }
             }
         }
     }
@@ -2668,7 +2756,7 @@ fn place_td(
             .zip(ranks.get(e.from))
             .is_some_and(|(&rt, &rf)| rt == rf + 1);
         if let (true, Some(label), Some(p)) = (adjacent, &e.label, placed.get(e.to)) {
-            canvas_w = canvas_w.max(p.cx + 2 + label.width().min(MAX_LABEL));
+            canvas_w = canvas_w.max(p.cx + 3 + label.width().min(MAX_LABEL));
         }
     }
 
@@ -3010,7 +3098,7 @@ fn label_gaps(graph: &Graph, ranks: &[usize], count: usize) -> Vec<usize> {
             continue;
         }
         if let Some(gap) = gaps.get_mut(e.to) {
-            *gap = (*gap).max(label.width().min(MAX_LABEL) + 1);
+            *gap = (*gap).max(label.width().min(MAX_LABEL) + 2);
         }
     }
     gaps
@@ -3355,7 +3443,7 @@ fn route_forward(canvas: &mut Canvas, from: &Placed, to: &Placed, edge: &Edge, b
     }
 
     if let Some(label) = &edge.label {
-        place_label(canvas, label, head_row, tx + 1);
+        place_label(canvas, label, head_row, tx + 2);
     }
 }
 
@@ -3640,7 +3728,7 @@ impl Sequence {
 
 fn parse_sequence(src: &str) -> Option<Sequence> {
     let mut statements: Vec<String> = Vec::new();
-    for raw_line in src.lines() {
+    for raw_line in &logical_lines(src, StatementSplit::BeforeColon) {
         split_statements(raw_line, &mut statements, StatementSplit::BeforeColon);
     }
     let header = statements.first()?;

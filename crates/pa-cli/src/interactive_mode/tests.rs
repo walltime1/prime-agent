@@ -437,6 +437,7 @@ async fn report_an_aborted_flow_once() {
 /// beside the completion flag, and both read back through the next
 /// launch's fresh manager.
 #[test]
+#[ignore = "agent traces are stubbed out in this fork"]
 fn settings_sink_persists_the_fresh_home_answer_with_the_flag() {
     let dir = tempfile::TempDir::new().expect("temp dir");
     let agent_dir = dir.path().join("agent");

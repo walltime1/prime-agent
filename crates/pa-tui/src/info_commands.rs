@@ -1,5 +1,5 @@
 //! Client-side info displays: the `/session`, `/context`, `/system-prompt`,
-//! `/logs`, and `/changelog` rows. Row data and render are pure; the
+//! `/logs` rows. Row data and render are pure; the
 //! session UI owns the daemon fetches, and the read-only info panel owns
 //! the paint (the operator's 2026-09-26 directive). Every builder
 //! returns one [`ClientLine`] per source line, spans carrying their
@@ -228,76 +228,6 @@ pub fn system_prompt_body_rows(prompt: &str) -> Vec<ClientLine> {
         .split('\n')
         .map(|line| vec![raw_span(line)])
         .collect()
-}
-
-/// The `/changelog` markdown: the CHANGELOG.md entries newest-first
-/// joined with a blank line, or the empty-state text.
-#[must_use]
-pub fn changelog_markdown(changelog_path: &Path) -> String {
-    let entries = parse_changelog(changelog_path);
-    if entries.is_empty() {
-        return "No changelog entries found.".to_string();
-    }
-    entries
-        .iter()
-        .rev()
-        .cloned()
-        .collect::<Vec<_>>()
-        .join("\n\n")
-}
-
-/// Parse the shipped CHANGELOG.md: sections under `## ` headers, each
-/// entry the trimmed section text including its header line. A `## `
-/// header without a parsable `x.y.z` version resets collection; lines
-/// before the first version header stay dropped.
-fn parse_changelog(changelog_path: &Path) -> Vec<String> {
-    let Ok(content) = std::fs::read_to_string(changelog_path) else {
-        return Vec::new();
-    };
-    let mut entries: Vec<String> = Vec::new();
-    let mut current: Option<Vec<String>> = None;
-    for line in content.split('\n') {
-        if let Some(rest) = line.strip_prefix("## ") {
-            if let Some(lines) = current.take() {
-                push_entry(&mut entries, &lines);
-            }
-            if is_version_header(rest) {
-                current = Some(vec![line.to_string()]);
-            }
-        } else if let Some(lines) = current.as_mut() {
-            lines.push(line.to_string());
-        }
-    }
-    if let Some(lines) = current {
-        push_entry(&mut entries, &lines);
-    }
-    entries
-}
-
-fn push_entry(entries: &mut Vec<String>, lines: &[String]) {
-    let trimmed = lines.join("\n").trim().to_string();
-    if !trimmed.is_empty() {
-        entries.push(trimmed);
-    }
-}
-
-/// Whether a `## ` header rest carries an `x.y.z` version (TS
-/// `/##\s+\[?(\d+)\.(\d+)\.(\d+)\]?/`): optional whitespace, an optional
-/// `[`, then major.minor.patch.
-fn is_version_header(rest: &str) -> bool {
-    let mut rest = rest.trim_start();
-    rest = rest.strip_prefix('[').unwrap_or(rest);
-    for part in 0..3 {
-        let digits = rest.chars().take_while(char::is_ascii_digit).count();
-        if digits == 0 {
-            return false;
-        }
-        rest = &rest[digits..];
-        if part < 2 {
-            rest = rest.strip_prefix('.').unwrap_or_default();
-        }
-    }
-    true
 }
 
 /// Resolve one info row to styled spans.

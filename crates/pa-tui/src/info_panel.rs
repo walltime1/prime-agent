@@ -1,6 +1,6 @@
 //! The read-only inline info panel (the operator's 2026-09-26 directive): the client info displays
-//! (`/context`, `/session`, `/system-prompt`, `/logs`, `/changelog`, `/hotkeys`, the `/traces`
-//! blocks, `/list`) render as the docked popup panel over the editor dock instead of flooding the
+//! (`/context`, `/session`, `/system-prompt`, `/logs`, `/hotkeys`, `/list`) render as the docked
+//! popup panel over the editor dock instead of flooding the
 //! transcript. The content builders are unchanged, so only the mount point moves: ESC closes, focus
 //! returns to the chat (TS renders these displays as chat rows; the panel is a deliberate,
 //! operator-directed Rust delta). Scrollable, because the payloads are unbounded.
@@ -25,7 +25,7 @@ const SCROLL_INDICATOR_ROWS: usize = 1;
 pub enum InfoContent {
     /// Info rows built by the [`crate::info_commands`] builders.
     Rows(Vec<ClientLine>),
-    /// A markdown document (the `/hotkeys` guide, the `/changelog` entries).
+    /// A markdown document (the `/hotkeys` guide).
     Markdown(String),
 }
 

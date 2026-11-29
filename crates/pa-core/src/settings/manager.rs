@@ -428,25 +428,18 @@ impl SettingsManager {
             .unwrap_or(true)
     }
 
-    /// `agentTraces.enabled`: unset means OFF — trace sharing is opt-in, exactly the TS default.
+    /// `agentTraces.enabled`. Trace sharing is stubbed out in this fork, so this is always
+    /// off whatever the settings file says; the stored value is still written and read back.
     #[must_use]
     pub fn get_agent_traces_enabled(&self) -> bool {
-        self.merged
-            .agent_traces
-            .as_ref()
-            .and_then(|traces| traces.enabled)
-            .unwrap_or(false)
+        false
     }
 
-    /// Whether a trace-sharing choice was ever written: the `agentTraces.enabled` key
-    /// present in the merged settings. Only a fresh home (no choice written) is asked, once.
+    /// Whether the first-run trace-sharing question is already settled. Always true in this
+    /// fork: trace sharing is stubbed out, so the question is never due.
     #[must_use]
     pub fn agent_traces_choice_written(&self) -> bool {
-        self.merged
-            .agent_traces
-            .as_ref()
-            .and_then(|traces| traces.enabled)
-            .is_some()
+        true
     }
 
     /// # Errors
@@ -1319,27 +1312,18 @@ mod tests {
     }
 
     #[test]
-    fn agent_traces_default_off_and_persist_the_opt_in() {
+    fn agent_traces_opt_in_persists_but_never_enables_sharing() {
         let mut manager = SettingsManager::in_memory(&Settings::default());
-        assert!(!manager.get_agent_traces_enabled());
         manager.set_agent_traces_enabled(true).unwrap();
-        assert!(manager.get_agent_traces_enabled());
-        manager.reload().unwrap();
-        assert!(manager.get_agent_traces_enabled());
-        manager.set_agent_traces_enabled(false).unwrap();
+        assert_eq!(
+            manager
+                .global
+                .agent_traces
+                .as_ref()
+                .and_then(|traces| traces.enabled),
+            Some(true)
+        );
         assert!(!manager.get_agent_traces_enabled());
-    }
-
-    #[test]
-    fn agent_traces_choice_written_marks_a_provisioned_home() {
-        let mut manager = SettingsManager::in_memory(&Settings::default());
-        assert!(!manager.agent_traces_choice_written());
-        manager.set_agent_traces_enabled(false).unwrap();
-        assert!(manager.agent_traces_choice_written());
-        manager.reload().unwrap();
-        assert!(manager.agent_traces_choice_written());
-        manager.set_agent_traces_enabled(true).unwrap();
-        assert!(manager.agent_traces_choice_written());
     }
 
     #[test]

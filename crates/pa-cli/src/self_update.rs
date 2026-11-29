@@ -67,63 +67,11 @@ pub fn confirm_nightly_switch(
     None
 }
 
-/// Run the native self-update (the staged-activation flow) with the
-/// persisted-channel default and the completed-run persist. Returns the exit
-/// code; failures print the `Error: …` line and exit 1 (including the
-/// installer-ownership message verbatim).
-pub fn run(options: &SelfUpdateOptions, persisted_wire: Option<&str>) -> i32 {
-    // The effective channel: an explicit flag wins, else the persisted one, else the running
-    // version infers it.
-    let channel = options
-        .channel
-        .or_else(|| persisted_wire.and_then(UpdateChannel::from_wire));
-    let command_options = crate::update_flow::update_command::UpdateCommandOptions {
-        force: options.force,
-        rollback: options.rollback,
-        channel,
-        archive: options.archive.clone(),
-        source: options.source.clone(),
-    };
-    let runtime = match tokio::runtime::Builder::new_multi_thread()
-        .enable_all()
-        .build()
-    {
-        Ok(runtime) => runtime,
-        Err(error) => {
-            eprintln!("Error: Could not start the update runtime: {error}.");
-            return 1;
-        }
-    };
-    match runtime.block_on(crate::update_flow::update_command::run_update_command(
-        &command_options,
-    )) {
-        Ok(code) => {
-            // A completed run persists an explicit switch (Complete and Skipped
-            // alike; TS `commitChannel`).
-            let flag_wire = options.channel.map(UpdateChannel::wire_name);
-            if (code == 0 || code == 75) && flag_wire.is_some() && flag_wire != persisted_wire {
-                let wire = flag_wire.unwrap_or_default();
-                if let Ok(cwd) = std::env::current_dir() {
-                    let settings_channel = match wire {
-                        "nightly" => pa_core::settings::UpdateChannel::Nightly,
-                        _ => pa_core::settings::UpdateChannel::Stable,
-                    };
-                    let mut settings = pa_core::settings::SettingsManager::create(
-                        &cwd,
-                        crate::config::get_agent_dir(),
-                    );
-                    if settings.set_update_channel(settings_channel).is_ok() {
-                        println!("Updates now follow the {wire} channel.");
-                    }
-                }
-            }
-            code
-        }
-        Err(error) => {
-            eprintln!("Error: {error:#}");
-            1
-        }
-    }
+/// Self-update is stubbed out in this fork: `package update`'s self target reports that
+/// updates are disabled and succeeds without touching the install.
+pub fn run(_options: &SelfUpdateOptions, _persisted_wire: Option<&str>) -> i32 {
+    println!("Updates are disabled in this fork build; rebuild from source.");
+    0
 }
 
 #[cfg(test)]

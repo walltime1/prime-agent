@@ -343,6 +343,7 @@ async fn the_retriable_statuses_back_off_and_503_honors_retry_after() {
 #[tokio::test]
 // The env lock is held across awaits by design (env must stay stable).
 #[allow(clippy::await_holding_lock)]
+#[ignore = "agent traces are stubbed out in this fork"]
 async fn the_outbox_cursor_makes_an_enabled_upload_unchanged() {
     let _env = env_lock();
     let _credentials = clear_trace_credentials();
@@ -656,6 +657,7 @@ fn the_outbox_entry_path_is_the_path_hash() {
 }
 
 #[tokio::test(start_paused = true)]
+#[ignore = "agent traces are stubbed out in this fork"]
 async fn consent_revoked_during_backoff_prevents_the_next_request() {
     let fixture = Fixture::new();
     let mut settings = crate::settings::SettingsManager::create(&fixture.cwd, &fixture.agent_dir);

@@ -50,7 +50,7 @@ fn state_fence_draws_its_diagram() {
             "  │ Idle │",
             "  ╰───┬──╯",
             "      │",
-            "      ▼go",
+            "      ▼ go",
             "  ╭──────╮",
             "  │ Busy │",
             "  ╰──────╯",
