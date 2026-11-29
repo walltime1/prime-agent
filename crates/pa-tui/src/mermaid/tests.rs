@@ -1,3 +1,6 @@
+use super::layout::{compute_ranks, count_crossings, order_ranks, wrap_label};
+use super::parse::{decode_html_entities, parse_er_op, push_er_attribute, push_member, ClassInfo};
+use super::sequence::SeqItem;
 use super::*;
 
 /// The diagram's visible text, one trimmed string per row.
