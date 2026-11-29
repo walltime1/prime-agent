@@ -257,7 +257,6 @@ impl TraceHttp for ObservedSink {
 }
 
 #[tokio::test(start_paused = true)]
-#[ignore = "agent traces are stubbed out in this fork"]
 async fn dropping_an_active_controller_cancels_a_hanging_sink() {
     let fixture = Fixture::new();
     enable_synthetic_fixture(&fixture);
@@ -288,7 +287,6 @@ async fn dropping_an_active_controller_cancels_a_hanging_sink() {
 }
 
 #[tokio::test(start_paused = true)]
-#[ignore = "agent traces are stubbed out in this fork"]
 async fn disabling_consent_cancels_an_inflight_request_without_shutting_down_the_host() {
     let fixture = Fixture::new();
     enable_synthetic_fixture(&fixture);
@@ -331,7 +329,6 @@ async fn disabling_consent_cancels_an_inflight_request_without_shutting_down_the
 }
 
 #[tokio::test(start_paused = true)]
-#[ignore = "agent traces are stubbed out in this fork"]
 async fn recovery_reschedules_rate_limits_without_holding_an_upload_permit() {
     let fixture = Fixture::new();
     enable_synthetic_fixture(&fixture);
@@ -370,7 +367,6 @@ async fn recovery_reschedules_rate_limits_without_holding_an_upload_permit() {
 }
 
 #[tokio::test(start_paused = true)]
-#[ignore = "agent traces are stubbed out in this fork"]
 async fn recovery_shutdown_cancels_a_hanging_request_and_preserves_intent() {
     let fixture = Fixture::new();
     enable_synthetic_fixture(&fixture);
@@ -403,7 +399,6 @@ async fn recovery_shutdown_cancels_a_hanging_request_and_preserves_intent() {
 }
 
 #[tokio::test(start_paused = true)]
-#[ignore = "agent traces are stubbed out in this fork"]
 async fn writes_during_upload_have_a_followup_and_do_not_advance_the_old_cursor() {
     let fixture = Fixture::new();
     enable_synthetic_fixture(&fixture);
@@ -468,7 +463,6 @@ async fn opted_out_recovery_does_not_create_an_outbox() {
 }
 
 #[tokio::test(start_paused = true)]
-#[ignore = "agent traces are stubbed out in this fork"]
 async fn startup_recovery_uploads_pending_and_prunes_missing_but_preserves_unknown_kinds() {
     let fixture = Fixture::new();
     enable_synthetic_fixture(&fixture);
@@ -547,7 +541,6 @@ fn stale_prune_observations_never_remove_a_new_cursor_or_recreated_transcript() 
 }
 
 #[tokio::test(start_paused = true)]
-#[ignore = "agent traces are stubbed out in this fork"]
 async fn fallback_only_restart_schedules_the_live_controller_without_a_fresh_write() {
     let fixture = Fixture::new();
     enable_synthetic_fixture(&fixture);
@@ -615,7 +608,6 @@ fn recovery_registry_releases_inactive_directory_capacity_and_preserves_other_ho
 }
 
 #[tokio::test(start_paused = true)]
-#[ignore = "agent traces are stubbed out in this fork"]
 async fn revoked_recovery_retains_intent_and_resumes_after_consent_restoration() {
     let fixture = Fixture::new();
     enable_synthetic_fixture(&fixture);
@@ -735,7 +727,6 @@ fn mixed_consent_fixture() -> (Fixture, PathBuf, PathBuf, PathBuf) {
 }
 
 #[tokio::test(start_paused = true)]
-#[ignore = "agent traces are stubbed out in this fork"]
 async fn disabled_project_recovery_does_not_block_other_opted_in_projects() {
     let (fixture, first, second, second_cwd) = mixed_consent_fixture();
     let sink = Arc::new(ScriptedTraceHttp::new(vec![Ok(response(200, "{}"))]));
@@ -762,7 +753,6 @@ async fn disabled_project_recovery_does_not_block_other_opted_in_projects() {
 }
 
 #[tokio::test(start_paused = true)]
-#[ignore = "agent traces are stubbed out in this fork"]
 async fn disabled_uploaded_cursor_does_not_rearm_recovery() {
     let (fixture, first, second, second_cwd) = mixed_consent_fixture();
     record_agent_trace_outbox_upload(
@@ -790,7 +780,6 @@ async fn disabled_uploaded_cursor_does_not_rearm_recovery() {
 }
 
 #[tokio::test(start_paused = true)]
-#[ignore = "agent traces are stubbed out in this fork"]
 async fn mixed_consent_rescan_preserves_exhausted_rate_limit_deadline() {
     let (fixture, _first, _second, second_cwd) = mixed_consent_fixture();
     let (requests, mut observed) = tokio::sync::mpsc::unbounded_channel();
@@ -858,7 +847,6 @@ fn oversized_cursor_records_fail_closed_with_bounded_reads() {
 #[tokio::test(start_paused = true)]
 // Credential lookup must stay stable while synthetic background workers run.
 #[allow(clippy::await_holding_lock)]
-#[ignore = "agent traces are stubbed out in this fork"]
 async fn replacement_at_capacity_reuses_a_slot_and_preserves_late_retirement() {
     let _env = env_lock();
     let _credentials = clear_trace_credentials();
@@ -959,7 +947,6 @@ async fn replacement_at_capacity_reuses_a_slot_and_preserves_late_retirement() {
 }
 
 #[tokio::test(start_paused = true)]
-#[ignore = "agent traces are stubbed out in this fork"]
 async fn a_busy_delivery_lease_leaves_recovery_incomplete_until_release() {
     let fixture = Fixture::new();
     enable_synthetic_fixture(&fixture);
@@ -1029,7 +1016,6 @@ async fn exhausted_recovery_retries_leave_the_sweep_incomplete() {
 #[tokio::test(start_paused = true)]
 // The env lock is held across awaits by design (env must stay stable).
 #[allow(clippy::await_holding_lock)]
-#[ignore = "agent traces are stubbed out in this fork"]
 async fn a_credentialless_controller_retries_after_credentials_arrive() {
     let _env = env_lock();
     let _credentials = clear_trace_credentials();
@@ -1070,7 +1056,6 @@ async fn a_credentialless_controller_retries_after_credentials_arrive() {
 }
 
 #[tokio::test(start_paused = true)]
-#[ignore = "agent traces are stubbed out in this fork"]
 async fn a_settings_change_after_load_still_records_the_write_intent() {
     let fixture = Fixture::new();
     enable_synthetic_fixture(&fixture);
@@ -1110,7 +1095,6 @@ async fn a_settings_change_after_load_still_records_the_write_intent() {
 #[tokio::test(start_paused = true)]
 // The env lock is held across awaits by design (env must stay stable).
 #[allow(clippy::await_holding_lock)]
-#[ignore = "agent traces are stubbed out in this fork"]
 async fn missing_credentials_leave_the_sweep_incomplete_until_provided() {
     let _env = env_lock();
     let _credentials = clear_trace_credentials();
@@ -1158,7 +1142,6 @@ async fn missing_credentials_leave_the_sweep_incomplete_until_provided() {
 #[tokio::test(start_paused = true)]
 // Keep credential lookup stable across injected background I/O failures.
 #[allow(clippy::await_holding_lock)]
-#[ignore = "agent traces are stubbed out in this fork"]
 async fn transient_recovery_reads_rearm_and_deliver_after_restoration() {
     let _env = env_lock();
     let _credentials = clear_trace_credentials();
@@ -1215,7 +1198,6 @@ async fn transient_recovery_reads_rearm_and_deliver_after_restoration() {
 }
 
 #[tokio::test(start_paused = true)]
-#[ignore = "agent traces are stubbed out in this fork"]
 async fn terminal_invalid_records_and_headers_complete_without_network_or_rescan() {
     let fixture = Fixture::new();
     enable_synthetic_fixture(&fixture);
@@ -1263,7 +1245,6 @@ async fn terminal_invalid_records_and_headers_complete_without_network_or_rescan
 #[tokio::test(start_paused = true)]
 // The env lock is held across awaits to keep credential lookup deterministic.
 #[allow(clippy::await_holding_lock)]
-#[ignore = "agent traces are stubbed out in this fork"]
 async fn bounded_admission_preserves_retirement_and_delivers_on_readmission() {
     let _env = env_lock();
     let _credentials = clear_trace_credentials();
@@ -1326,7 +1307,6 @@ async fn bounded_admission_preserves_retirement_and_delivers_on_readmission() {
 }
 
 #[tokio::test(start_paused = true)]
-#[ignore = "agent traces are stubbed out in this fork"]
 async fn a_busy_delivery_lease_does_not_hold_upload_capacity() {
     let fixture = Fixture::new();
     enable_synthetic_fixture(&fixture);
@@ -1385,7 +1365,6 @@ async fn a_busy_delivery_lease_does_not_hold_upload_capacity() {
 }
 
 #[tokio::test(start_paused = true)]
-#[ignore = "agent traces are stubbed out in this fork"]
 async fn pending_live_owner_keeps_recovery_incomplete_until_retirement() {
     let fixture = Fixture::new();
     enable_synthetic_fixture(&fixture);
@@ -1425,7 +1404,6 @@ async fn pending_live_owner_keeps_recovery_incomplete_until_retirement() {
 }
 
 #[tokio::test(start_paused = true)]
-#[ignore = "agent traces are stubbed out in this fork"]
 async fn host_retirement_rearms_an_already_complete_group_for_later_markers() {
     let fixture = Fixture::new();
     enable_synthetic_fixture(&fixture);
@@ -1496,7 +1474,6 @@ async fn retirement_racing_completion_survives_and_preserves_the_retry_deadline(
 }
 
 #[tokio::test(start_paused = true)]
-#[ignore = "agent traces are stubbed out in this fork"]
 async fn between_tick_retirement_and_late_acknowledgement_preserve_pending_markers() {
     let fixture = Fixture::new();
     enable_synthetic_fixture(&fixture);

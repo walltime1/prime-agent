@@ -58,9 +58,7 @@ impl SessionUi {
     /// daemon's `heartbeat_get` / `heartbeat_set` / `heartbeat_update`, then the same catalog
     /// refresh the `/heartbeats` view triggers.
     pub(crate) async fn run_heartbeat_command(&mut self, args: &str, view: &mut AgentView) {
-        use crate::heartbeat_command::{
-            parse_heartbeat_command, HeartbeatCommand, HeartbeatUpdateAction,
-        };
+        use pa_types::heartbeat_command::{parse_heartbeat_command, HeartbeatCommand};
         let command = match parse_heartbeat_command(args) {
             Ok(command) => command,
             Err(usage) => {
@@ -79,30 +77,29 @@ impl SessionUi {
                 },
                 "Heartbeat",
             ),
-            HeartbeatCommand::Update(action) => (
-                DaemonCommand::HeartbeatUpdate {
-                    id: None,
-                    active_session_id,
-                    action: Value::String(action.as_wire().to_string()),
-                    rest: Map::default(),
-                },
-                match action {
-                    HeartbeatUpdateAction::Pause => "Heartbeat paused",
-                    HeartbeatUpdateAction::Resume => "Heartbeat resumed",
-                    HeartbeatUpdateAction::Clear => "Heartbeat stopped",
-                },
+            HeartbeatCommand::Pause => (
+                heartbeat_update("pause", active_session_id),
+                "Heartbeat paused",
+            ),
+            HeartbeatCommand::Resume => (
+                heartbeat_update("resume", active_session_id),
+                "Heartbeat resumed",
+            ),
+            HeartbeatCommand::Clear => (
+                heartbeat_update("clear", active_session_id),
+                "Heartbeat stopped",
             ),
             HeartbeatCommand::Set {
                 schedule,
                 instruction,
-                delivery_mode,
+                delivery,
             } => (
                 DaemonCommand::HeartbeatSet {
                     id: None,
                     active_session_id,
                     schedule: schedule.clone(),
                     prompt: instruction.clone(),
-                    delivery_mode: delivery_mode.map(|mode| Value::String(mode.to_string())),
+                    delivery_mode: delivery.map(|mode| Value::String(mode.as_wire().to_string())),
                     promote_owned_session: None,
                     rest: Map::default(),
                 },
@@ -142,9 +139,9 @@ impl SessionUi {
             );
         } else {
             let text = match command {
-                HeartbeatCommand::Update(HeartbeatUpdateAction::Pause) => "No heartbeat to pause",
-                HeartbeatCommand::Update(HeartbeatUpdateAction::Resume) => "No heartbeat to resume",
-                HeartbeatCommand::Update(HeartbeatUpdateAction::Clear) => "No heartbeat to stop",
+                HeartbeatCommand::Pause => "No heartbeat to pause",
+                HeartbeatCommand::Resume => "No heartbeat to resume",
+                HeartbeatCommand::Clear => "No heartbeat to stop",
                 HeartbeatCommand::Status | HeartbeatCommand::Set { .. } => "No heartbeat is set",
             };
             self.note(text, view);
@@ -371,4 +368,13 @@ pub(super) fn paused_heartbeat_count(heartbeats: &[HeartbeatEntry]) -> usize {
         .iter()
         .filter(|entry| entry.job.status == "paused")
         .count()
+}
+
+fn heartbeat_update(action: &str, active_session_id: String) -> DaemonCommand {
+    DaemonCommand::HeartbeatUpdate {
+        id: None,
+        active_session_id,
+        action: Value::String(action.to_string()),
+        rest: Map::default(),
+    }
 }

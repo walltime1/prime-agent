@@ -638,7 +638,6 @@ mod trace_fork_tests {
     use super::*;
 
     #[tokio::test]
-    #[ignore = "agent traces are stubbed out in this fork"]
     async fn below_capacity_fork_keeps_its_prepared_controller() {
         let _env = crate::trace_test_env::lock_env();
         let dir = tempfile::tempdir().unwrap();
@@ -706,7 +705,6 @@ mod trace_fork_tests {
     }
 
     #[tokio::test]
-    #[ignore = "agent traces are stubbed out in this fork"]
     async fn fork_at_capacity_publishes_with_the_predecessors_slot() {
         let _env = crate::trace_test_env::lock_env();
         let dir = tempfile::tempdir().unwrap();

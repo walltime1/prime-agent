@@ -711,7 +711,6 @@ impl pa_tui::interactive::OnboardingSink for FailingMarkOnboardingSink {
 
 /// A fresh install asks the trace question exactly once; TS asks unconditionally (divergence).
 #[tokio::test]
-#[ignore = "agent traces are stubbed out in this fork"]
 async fn fresh_home_asks_the_trace_question_once_and_completes() {
     let dir = tempfile::TempDir::new().expect("temp dir");
     let agent_dir = dir.path().join("agent");
@@ -990,7 +989,6 @@ impl pa_tui::provider_auth::ProviderAuthCommands for FullFlowProviderAuth {
 /// The full first-run flow with no usable model (TS `runOnboardingFlow`'s
 /// not-ready branch): every answer, both credentials, and the flag persist.
 #[tokio::test]
-#[ignore = "agent traces are stubbed out in this fork"]
 async fn fresh_home_runs_the_full_sign_in_flow_to_completion() {
     let dir = tempfile::TempDir::new().expect("temp dir");
     let agent_dir = dir.path().join("agent");
@@ -1201,7 +1199,6 @@ async fn a_failed_completion_write_surfaces_a_warning_and_never_kills_the_run() 
 /// The re-show regression: the agents-view flow re-runs the onboarding phase
 /// per session open, so the phase gates on the persisted marker itself.
 #[tokio::test]
-#[ignore = "agent traces are stubbed out in this fork"]
 async fn a_completed_flow_never_reopens_the_question_for_a_later_session() {
     let dir = tempfile::TempDir::new().expect("temp dir");
     let agent_dir = dir.path().join("agent");

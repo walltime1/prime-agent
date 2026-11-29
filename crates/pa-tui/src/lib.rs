@@ -66,7 +66,6 @@ mod external_editor;
 pub mod factory_view;
 pub mod fuzzy;
 pub mod goal_surface;
-mod heartbeat_command;
 pub mod heartbeats_picker;
 pub mod hotkeys;
 pub mod hyperlinks;

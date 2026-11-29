@@ -556,10 +556,14 @@ fn is_self_update_source(source: &str) -> bool {
     source == "self" || source == "pi" || source == APP_NAME
 }
 
+/// What `update` and `package update`'s self target print in this fork build.
+pub(crate) const UPDATES_DISABLED_NOTICE: &str =
+    "Updates are disabled in this fork build; rebuild from source.";
+
 /// Self-update is stubbed out in this fork: every `update` flag, `--check` included, reports
 /// that updates are disabled and succeeds without touching the install.
 fn run_update(_args: &[String]) -> PublicCommandResult {
-    println!("Updates are disabled in this fork build; rebuild from source.");
+    println!("{UPDATES_DISABLED_NOTICE}");
     handled()
 }
 

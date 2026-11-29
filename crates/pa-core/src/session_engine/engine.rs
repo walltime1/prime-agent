@@ -275,17 +275,20 @@ pub async fn create_session(mut config: SessionEngineConfig) -> anyhow::Result<S
         .shell_command_prefix
         .clone()
         .filter(|prefix| !prefix.is_empty());
-    let traces = session_manager
-        .is_persisted()
-        .then(|| {
-            crate::agent_traces::ContinuousTraceUpload::install(
-                &cwd,
-                &config.agent_dir,
-                session_manager.get_session_file(),
-                trace_consent,
-            )
-        })
-        .flatten();
+    let traces = match crate::agent_traces::CONTINUOUS_TRACE_UPLOADS {
+        crate::agent_traces::TraceUploadPolicy::Disabled => None,
+        crate::agent_traces::TraceUploadPolicy::Enabled => session_manager
+            .is_persisted()
+            .then(|| {
+                crate::agent_traces::ContinuousTraceUpload::install(
+                    &cwd,
+                    &config.agent_dir,
+                    session_manager.get_session_file(),
+                    trace_consent,
+                )
+            })
+            .flatten(),
+    };
     if let Some(traces) = traces {
         session_manager.on_persist(Box::new(move |path| traces.persisted(path)));
     }

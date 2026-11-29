@@ -207,13 +207,17 @@ impl Worker {
             std::path::Path::new(&cwd),
             &self.config.agent_dir,
         );
-        let traces = |path: &std::path::Path| {
-            pa_core::agent_traces::ContinuousTraceUpload::install(
-                std::path::Path::new(&cwd),
-                &self.config.agent_dir,
-                Some(path),
-                trace_consent.clone(),
-            )
+        let traces = |path: &std::path::Path| match pa_core::agent_traces::CONTINUOUS_TRACE_UPLOADS
+        {
+            pa_core::agent_traces::TraceUploadPolicy::Disabled => None,
+            pa_core::agent_traces::TraceUploadPolicy::Enabled => {
+                pa_core::agent_traces::ContinuousTraceUpload::install(
+                    std::path::Path::new(&cwd),
+                    &self.config.agent_dir,
+                    Some(path),
+                    trace_consent.clone(),
+                )
+            }
         };
         let mut store = match (&session_path, no_session) {
             (Some(path), false) if path.exists() => {
