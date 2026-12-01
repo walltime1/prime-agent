@@ -11,9 +11,9 @@ Serper (Google results, the default) or You.com Eco Search.
 ## Setup
 
 Get a free API key for the chosen provider (Serper: https://serper.dev, You.com Eco:
-https://you.com/platform), then run `/mcp` in Prime Agent and choose
+https://you.com/platform), then run `/mcp` in Toloka and choose
 **Serper (web search)** or **You.com Eco (web search)** to paste it.
-The key is stored in Prime Agent and made available to this skill automatically.
+The key is stored in Toloka and made available to this skill automatically.
 
 If web search reports a missing key, walk the user through those two steps;
 don't ask them to set environment variables.
@@ -28,5 +28,5 @@ Optional overrides (environment variables):
 Call the prepared `websearch` import directly in the Python kernel:
 
 ```python
-print(await websearch("latest Prime Agent release"))
+print(await websearch("latest Toloka release"))
 ```

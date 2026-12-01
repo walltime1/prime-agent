@@ -57,7 +57,7 @@ except Exception as _prime_agent_rlm_error:
         def _raise_missing(self):
             raise RuntimeError(
                 "prime-agent-runtime is not installed in this kernel. "
-                "Remove ~/.prime/agent/kernel-venv so prime-agent can rebuild it, or set "
+                "Remove ~/.toloka/agent/kernel-venv so toloka can rebuild it, or set "
                 "PRIME_AGENT_KERNEL_PYTHON to a kernel environment with prime-agent-runtime installed. "
                 f"Import error: {_PRIME_AGENT_RLM_IMPORT_ERROR}"
             )
@@ -381,8 +381,8 @@ mod tests {
             return Some(explicit);
         }
         let candidate = PathBuf::from(std::env::var("HOME").map_or_else(
-            |_| "/home/ubuntu/.prime/agent/kernel-venv/bin/python".to_string(),
-            |home| format!("{home}/.prime/agent/kernel-venv/bin/python"),
+            |_| "/home/ubuntu/.toloka/agent/kernel-venv/bin/python".to_string(),
+            |home| format!("{home}/.toloka/agent/kernel-venv/bin/python"),
         ));
         if candidate.exists() {
             return Some(candidate);

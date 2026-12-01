@@ -1,0 +1,1 @@
+- The product is now **Toloka**: the command is `toloka` and state lives under `~/.toloka/agent`. Existing `PRIME_AGENT_*` environment variables keep working.

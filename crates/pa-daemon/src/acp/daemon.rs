@@ -252,7 +252,7 @@ pub struct DaemonAcpOptions {
 #[derive(Clone, Default)]
 pub(crate) struct DaemonBinding {
     pub(crate) active_session_id: String,
-    /// The durable prime-agent session id, which is also the ACP session id.
+    /// The durable toloka session id, which is also the ACP session id.
     pub(crate) session_id: String,
     /// The session's working directory: MCP stdio servers start in it and
     /// the cwd-mismatch meta reports it.
@@ -1123,7 +1123,7 @@ pub(crate) async fn reserve_session_slot(
     {
         let _ = tx.send(super::internal_error(
             id,
-            "prime-agent ACP mode hosts one session per connection; start another prime-agent process for a second session",
+            "toloka ACP mode hosts one session per connection; start another toloka process for a second session",
         ));
         return false;
     }
@@ -1648,11 +1648,7 @@ async fn prompt_turn(
         // The worker's failure text classifies into the #200 host
         // contract (the raw text still never rides past `details`), so
         // the reply data is machine-readable at the transport boundary.
-        return super::turn_failure_error(
-            &id,
-            &failure,
-            &format!("prime-agent turn failed: {failure}"),
-        );
+        return super::turn_failure_error(&id, &failure, &format!("toloka turn failed: {failure}"));
     }
     // The autonomous accounting for the completion envelope: the daemon's
     // headless-completion status (TS `waitForHeadlessCompletion`), fetched

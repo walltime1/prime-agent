@@ -8,62 +8,66 @@ use serde_json::Value;
 
 use crate::theme::{Theme, ThemeBg, ThemeColor};
 
-/// The compact 7-row fork mark: a pillar, a clock, and a sloped roof
-/// with its post. [`LOGO_MASK`] colours each cell.
+/// The compact 7-row Toloka mark: four figures in a circle beneath a golden
+/// roof chevron and center star. [`LOGO_MASK`] colours each cell.
 pub const LOGO: [&str; 7] = [
-    "   ▄▄▄▄▄▄▖     ",
-    "▄▄ ▀▀▀▀▀▀▀▀▀▄▄▄",
-    "██  ▄▀▀▀▀▀▄  ██",
-    "██ █   ▌▗▀ █ ██",
-    "██ █   ▀   █ ██",
-    "██  ▀▄▄▄▄▄▀  ██",
-    "▀▀           ▀▀",
+    "      ▗█▖      ",
+    "   ▗▄▀▗█▖▀▄▖   ",
+    " ▗█▘▗▀   ▀▖▝█▖ ",
+    " ▐█▗▀  ✦  ▀▖█▌ ",
+    "  ▜█▖ ▗█▖ ▗█▛  ",
+    "   ▝▀▙███▟▀▘   ",
+    "      ▀▀▀      ",
 ];
 
-/// Per-cell colour of [`LOGO`]: `t` is the brand teal, anything
-/// else the theme text colour (the mark's navy would vanish on dark canvases).
+/// Per-cell colour of [`LOGO`]: `g` is Ukrainian gold (roof + center star),
+/// `b` is Ukrainian cobalt blue (the four figures), and anything else falls
+/// back to the theme text colour.
 const LOGO_MASK: [&str; 7] = [
-    "   ttttttt     ",
-    "nn tttttttttttt",
-    "nn  nnnnnnn  tt",
-    "nn nnnnnnnnn tt",
-    "nn nnnnnnnnn tt",
-    "nn  nnnnnnn  tt",
-    "nn           tt",
+    "      bbb      ",
+    "   bbbgggbbb   ",
+    " bbbgg   ggbbb ",
+    " bbgg  g  ggbb ",
+    "  bbb bbb bbb  ",
+    "   bbbbbbbbb   ",
+    "      bbb      ",
 ];
 
-const LOGO_TEAL: (u8, u8, u8) = (3, 160, 180);
+const LOGO_BLUE: (u8, u8, u8) = (37, 130, 246);
+const LOGO_GOLD: (u8, u8, u8) = (250, 198, 20);
 
-fn logo_teal_style(theme: &Theme) -> Style {
+fn logo_rgb_style(theme: &Theme, rgb: (u8, u8, u8)) -> Style {
     let color = match theme.mode {
         crate::theme::ColorMode::Color256 => {
-            ratatui::style::Color::Indexed(crate::theme::rgb_to_256(LOGO_TEAL))
+            ratatui::style::Color::Indexed(crate::theme::rgb_to_256(rgb))
         }
-        crate::theme::ColorMode::TrueColor => {
-            ratatui::style::Color::Rgb(LOGO_TEAL.0, LOGO_TEAL.1, LOGO_TEAL.2)
-        }
+        crate::theme::ColorMode::TrueColor => ratatui::style::Color::Rgb(rgb.0, rgb.1, rgb.2),
     };
     Style::default().fg(color)
 }
 
 /// One logo row split into same-colour runs.
-fn logo_spans(row: usize, text: Style, teal: Style) -> Vec<Span> {
+fn logo_spans(row: usize, text: Style, blue: Style, gold: Style) -> Vec<Span> {
     let mut spans: Vec<Span> = Vec::new();
     let mut run = String::new();
-    let mut run_is_teal = false;
+    let mut run_style: Option<Style> = None;
     for (glyph, mask) in LOGO[row].chars().zip(LOGO_MASK[row].chars()) {
-        let is_teal = mask == 't';
-        if is_teal != run_is_teal && !run.is_empty() {
+        let style = match mask {
+            'b' => blue,
+            'g' => gold,
+            _ => text,
+        };
+        if run_style != Some(style) && !run.is_empty() {
             spans.push(Span::styled(
                 std::mem::take(&mut run),
-                if run_is_teal { teal } else { text },
+                run_style.unwrap_or(text),
             ));
         }
-        run_is_teal = is_teal;
+        run_style = Some(style);
         run.push(glyph);
     }
     if !run.is_empty() {
-        spans.push(Span::styled(run, if run_is_teal { teal } else { text }));
+        spans.push(Span::styled(run, run_style.unwrap_or(text)));
     }
     spans
 }
@@ -90,7 +94,7 @@ fn truncate_to_width(value: &str, max_width: usize, ellipsis: &str) -> String {
 /// Where a session runs; drives labels that depend on persistence.
 #[derive(Debug, Clone, Default)]
 pub struct ChromeState {
-    /// Product version shown in the splash (`prime agent vX`).
+    /// Product version shown in the splash (`toloka vX`).
     pub version: String,
     /// Session working directory (splash `cwd` line; `~`-compressed).
     pub cwd: String,
@@ -410,7 +414,7 @@ pub fn render_top_bar(state: &ChromeState, theme: &Theme, width: usize) -> Line 
     line
 }
 
-/// The brand splash: fork logo beside the version/model/cwd metadata
+/// The brand splash: Toloka logo beside the version/model/cwd metadata
 /// (TS `BrandSplashHeader`, `topPadding` always on).
 #[must_use]
 pub fn render_splash(state: &ChromeState, theme: &Theme, width: usize) -> Vec<Line> {
@@ -435,7 +439,7 @@ pub fn render_splash(state: &ChromeState, theme: &Theme, width: usize) -> Vec<Li
     let text = theme.fg_style(ThemeColor::Text);
     let muted = theme.fg_style(ThemeColor::Muted);
     let dim = theme.fg_style(ThemeColor::Dim);
-    let title = "prime agent";
+    let title = "toloka";
     let version = format!("v{}", state.version);
     let mut meta_lines: Vec<Line> = Vec::new();
     if str_width(&format!("{title} {version}")) <= meta_width {
@@ -490,7 +494,8 @@ pub fn render_splash(state: &ChromeState, theme: &Theme, width: usize) -> Vec<Li
         0
     };
     let logo_text = theme.fg_style(ThemeColor::Text);
-    let logo_teal = logo_teal_style(theme);
+    let logo_blue = logo_rgb_style(theme, LOGO_BLUE);
+    let logo_gold = logo_rgb_style(theme, LOGO_GOLD);
     for index in 0..row_count {
         let mut spans: Line = Vec::new();
         let pad = if padding_x > 0 { " " } else { "" };
@@ -498,7 +503,7 @@ pub fn render_splash(state: &ChromeState, theme: &Theme, width: usize) -> Vec<Li
         if show_logo {
             let logo_line = logo_raw.get(index).copied().unwrap_or("");
             if index < logo_raw.len() {
-                spans.extend(logo_spans(index, logo_text, logo_teal));
+                spans.extend(logo_spans(index, logo_text, logo_blue, logo_gold));
             }
             let fill = logo_canvas_width.saturating_sub(str_width(logo_line)) + gutter;
             spans.push(Span::styled(" ".repeat(fill), Style::default()));

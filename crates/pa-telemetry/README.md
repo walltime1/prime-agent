@@ -1,7 +1,7 @@
 # pa-telemetry
 
 Modular telemetry: the event schema, queueing/batching, sinks, and the
-pseudonymous installation identity for Prime Agent product analytics.
+pseudonymous installation identity for Toloka product analytics.
 
 ## Scope
 

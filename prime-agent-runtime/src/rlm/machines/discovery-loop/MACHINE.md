@@ -2,7 +2,7 @@
 name: discovery-loop
 description: Run cyclic discovery with parallel fresh-context workers over a shared SQLite world model - plan, execute, skeptic-audit, commit, then synthesize a provenance-cited report.
 version: 1
-author: Prime Agent
+author: Toloka
 ---
 
 # discovery-loop

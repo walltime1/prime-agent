@@ -60,8 +60,8 @@ impl RpcChild {
             return explicit;
         }
         let candidate = std::path::PathBuf::from(std::env::var("HOME").map_or_else(
-            |_| "/home/ubuntu/.prime/agent/kernel-venv/bin/python".to_string(),
-            |home| format!("{home}/.prime/agent/kernel-venv/bin/python"),
+            |_| "/home/ubuntu/.toloka/agent/kernel-venv/bin/python".to_string(),
+            |home| format!("{home}/.toloka/agent/kernel-venv/bin/python"),
         ));
         assert!(
             candidate.exists(),
@@ -85,7 +85,7 @@ impl RpcChild {
             std::fs::create_dir_all(&agent_dir).unwrap();
             std::fs::write(agent_dir.join("models.json"), models.to_string()).unwrap();
         }
-        let bin = env!("CARGO_BIN_EXE_prime-agent");
+        let bin = env!("CARGO_BIN_EXE_toloka");
         let mut command = Command::new(bin);
         command
             .args(args)
@@ -1180,7 +1180,7 @@ impl TimedRpcChild {
     /// Spawn with the reader deferred (stdout held unread until `begin_reading`).
     fn spawn_stalled(fixture: &std::path::Path, script: &Value) -> TimedRpcChild {
         let home = tempfile::TempDir::new().unwrap();
-        let bin = env!("CARGO_BIN_EXE_prime-agent");
+        let bin = env!("CARGO_BIN_EXE_toloka");
         let mut child = Command::new(bin)
             .args(["--mode", "rpc", "--resume", fixture.to_str().unwrap()])
             .env("HOME", home.path())

@@ -340,15 +340,15 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let agent_dir = tmp.path().join("agent");
         let project = tmp.path().join("proj");
-        fs::create_dir_all(agent_dir.join(".prime").join("agent")).unwrap();
-        fs::create_dir_all(project.join(".prime").join("agent")).unwrap();
+        fs::create_dir_all(agent_dir.join(".toloka").join("agent")).unwrap();
+        fs::create_dir_all(project.join(".toloka").join("agent")).unwrap();
         fs::write(
-            agent_dir.join(".prime").join("agent").join("SYSTEM.md"),
+            agent_dir.join(".toloka").join("agent").join("SYSTEM.md"),
             "global system",
         )
         .unwrap();
         fs::write(
-            project.join(".prime").join("agent").join("SYSTEM.md"),
+            project.join(".toloka").join("agent").join("SYSTEM.md"),
             "project system",
         )
         .unwrap();
@@ -366,7 +366,7 @@ mod tests {
         let agent_dir = tmp.path().join("agent");
         let cwd = tmp.path().join("proj");
         fs::create_dir_all(agent_dir.join("skills").join("alpha")).unwrap();
-        fs::create_dir_all(cwd.join(".prime").join("agent").join("prompts")).unwrap();
+        fs::create_dir_all(cwd.join(".toloka").join("agent").join("prompts")).unwrap();
         fs::create_dir_all(&cwd).unwrap();
         fs::write(
             agent_dir.join("skills").join("alpha").join("SKILL.md"),
@@ -374,7 +374,7 @@ mod tests {
         )
         .unwrap();
         fs::write(
-            cwd.join(".prime")
+            cwd.join(".toloka")
                 .join("agent")
                 .join("prompts")
                 .join("fix.md"),
@@ -383,7 +383,7 @@ mod tests {
         .unwrap();
         fs::write(cwd.join("AGENTS.md"), "Project rules").unwrap();
         fs::write(
-            cwd.join(".prime").join("agent").join("SYSTEM.md"),
+            cwd.join(".toloka").join("agent").join("SYSTEM.md"),
             "custom system",
         )
         .unwrap();
@@ -452,7 +452,7 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let cwd = tmp.path().join("project");
         let agent_dir = tmp.path().join("agent");
-        let project_skill = cwd.join(".prime/agent/skills/project-code");
+        let project_skill = cwd.join(".toloka/agent/skills/project-code");
         let configured_skill = tmp.path().join("configured/configured-code");
         let ancestor_skill = tmp.path().join(".agents/skills/ancestor-code");
         let user_skill = agent_dir.join("skills/user-code");
@@ -482,7 +482,7 @@ mod tests {
             .unwrap();
         }
         fs::write(
-            cwd.join(".prime/agent/settings.json"),
+            cwd.join(".toloka/agent/settings.json"),
             serde_json::json!({"skills": [configured_skill.display().to_string()] }).to_string(),
         )
         .unwrap();
@@ -522,7 +522,7 @@ mod tests {
         let cwd = tmp.path().join("proj");
         fs::create_dir_all(agent_dir.join("skills").join("alpha")).unwrap();
         fs::create_dir_all(
-            cwd.join(".prime")
+            cwd.join(".toloka")
                 .join("agent")
                 .join("skills")
                 .join("alpha"),
@@ -535,7 +535,7 @@ mod tests {
         )
         .unwrap();
         fs::write(
-            cwd.join(".prime")
+            cwd.join(".toloka")
                 .join("agent")
                 .join("skills")
                 .join("alpha")

@@ -89,10 +89,10 @@ CATALOG_ASSETS_FLAG = --catalog-assets $(CATALOG_ASSETS_DIR)
 # Mirror the Linux CI split: Cargo's executable remains unstripped and the
 # archive receives a separate shipped ELF plus its detached decoder.
 ifneq ($(filter %-unknown-linux-gnu,$(TARGET)),)
-RELEASE_BINARY = target/release/dist/prime-agent
-RELEASE_DECODER = target/release/dist/prime-agent-$(VERSION)-$(if $(filter aarch64-%,$(TARGET)),linux-arm64,linux-x64).debug.gz
+RELEASE_BINARY = target/release/dist/toloka
+RELEASE_DECODER = target/release/dist/toloka-$(VERSION)-$(if $(filter aarch64-%,$(TARGET)),linux-arm64,linux-x64).debug.gz
 RELEASE_ASSEMBLE_FLAGS = --binary $(RELEASE_BINARY) --decoder $(RELEASE_DECODER)
-RELEASE_SPLIT = python3 scripts/release/split_debug.py --binary target/release/prime-agent --shipped $(RELEASE_BINARY) --out target/release/dist --version "$(VERSION)" --target "$(TARGET)"
+RELEASE_SPLIT = python3 scripts/release/split_debug.py --binary target/release/toloka --shipped $(RELEASE_BINARY) --out target/release/dist --version "$(VERSION)" --target "$(TARGET)"
 RELEASE_VERIFY_DECODER = python3 scripts/release/verify_decoders.py target/release/dist
 RELEASE_PACKAGE_BUILD = cargo build --release --locked --workspace
 RELEASE_PACKAGE_FLAGS = --binary $(RELEASE_BINARY) --decoder $(RELEASE_DECODER) --skip-build
@@ -170,8 +170,8 @@ catalog-assets-gates:
 # bench every scenario 10x, print the table. Run it on a quiet machine —
 # the numbers are wall-clock latencies of the interactive surfaces.
 perf:
-	cargo build --release --locked -p pa-cli --bin prime-agent -p pa-perf --bin pa-perf
-	./target/release/pa-perf run --binary target/release/prime-agent \
+	cargo build --release --locked -p pa-cli --bin toloka -p pa-perf --bin pa-perf
+	./target/release/pa-perf run --binary target/release/toloka \
 		--profile small --out target/perf --runs 10
 	./target/release/pa-perf report --baseline crates/pa-perf/baseline.json \
 		--results target/perf/results/*.json
@@ -201,7 +201,7 @@ shard-gates:
 
 .PHONY: check deny windows-cross actionlint glibc-gate release-dry-run continuous-dry-run audit-build package catalog-assets catalog-assets-fixture catalog-assets-gates fold-gates restamp-gates shard-gates perf
 
-# Offline packaging contract tests for updaters shipped since Prime Agent 0.6.
+# Offline packaging contract tests for updaters shipped since Toloka 0.6.
 legacy-upgrade-gates:
 	python3 scripts/release/test_native_compat.py
 	python3 scripts/release/test_npm_bridge.py

@@ -56,7 +56,7 @@ def snapshot_document(binary, env, authorized):
     data = [{'id': model, 'pricing': {'input_usd_per_mtok': 1, 'output_usd_per_mtok': 1}}
             for model in public]
     scope = hmac.new(KEY.encode(),
-        b'prime-agent:private-prime-authorization:v1\0' + TEAM.encode(), hashlib.sha256).hexdigest()
+        b'toloka:private-prime-authorization:v1\0' + TEAM.encode(), hashlib.sha256).hexdigest()
     return {'url': 'https://api.pinference.ai/api/v1/models', 'scope': scope,
             'fetchedAt': int(time.time() * 1000),
             'payload': {'data': data + [private_item()] if authorized else data}}

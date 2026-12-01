@@ -1,4 +1,4 @@
-//! Prime Agent Traces login: the `agent_traces` scope check and the RSA browser challenge
+//! Toloka Traces login: the `agent_traces` scope check and the RSA browser challenge
 //! yielding a trace-write key, plus the prime-cli reuse tried first. The interactive surface
 //! lives in the composition root.
 
@@ -15,8 +15,8 @@ use super::prime_inference::{
     DEFAULT_REQUEST_TIMEOUT_MS,
 };
 
-pub const PRIME_AGENT_TRACES_PROVIDER_ID: &str = "prime-agent-traces";
-pub const PRIME_AGENT_TRACES_PROVIDER_NAME: &str = "Prime Agent Traces";
+pub const PRIME_AGENT_TRACES_PROVIDER_ID: &str = "toloka-traces";
+pub const PRIME_AGENT_TRACES_PROVIDER_NAME: &str = "Toloka Traces";
 pub const DEFAULT_POLL_INTERVAL_MS: u64 = 5_000;
 
 /// The override (or the env key) normalized, else the platform default.
@@ -291,7 +291,7 @@ pub async fn login_prime_agent_traces(
         {
             Ok(()) => return Ok((api_key, PrimeAgentTracesLoginSource::PrimeCli)),
             Err(PrimeAccessError::Denied(failure)) => callbacks.progress(&format!(
-                "Existing Prime CLI key cannot upload Prime Agent traces ({}). Starting browser login...",
+                "Existing Prime CLI key cannot upload Toloka traces ({}). Starting browser login...",
                 failure.format()
             )),
             Err(PrimeAccessError::Failed(message)) => return Err(message),
@@ -310,12 +310,12 @@ pub async fn login_prime_agent_traces(
         poll_interval_ms,
     )
     .await?;
-    callbacks.progress("Checking Prime Agent trace access...");
+    callbacks.progress("Checking Toloka trace access...");
     match check_prime_agent_traces_access(http, &trace_base_url, &api_key, request_timeout_ms).await
     {
         Ok(()) => Ok((api_key, PrimeAgentTracesLoginSource::Browser)),
         Err(PrimeAccessError::Denied(failure)) => Err(format!(
-            "Prime API key does not have Prime Agent trace access ({})",
+            "Prime API key does not have Toloka trace access ({})",
             failure.format()
         )),
         Err(PrimeAccessError::Failed(message)) => Err(message),
@@ -612,7 +612,7 @@ mod tests {
             logged.lock().unwrap()[..],
             [
                 "No Prime CLI API key found. Starting browser login...".to_string(),
-                "Checking Prime Agent trace access...".to_string(),
+                "Checking Toloka trace access...".to_string(),
             ]
         );
         assert_eq!(
@@ -646,7 +646,7 @@ mod tests {
         match login_prime_agent_traces(&http, &options, &callbacks).await {
             Err(error) => assert_eq!(
                 error,
-                "Prime API key does not have Prime Agent trace access (Prime token does not have agent trace write permission)"
+                "Prime API key does not have Toloka trace access (Prime token does not have agent trace write permission)"
             ),
             Ok((key, source)) => panic!("expected a denial, got {key} ({source:?})"),
         }
@@ -685,7 +685,7 @@ mod tests {
             "Checking existing Prime CLI credentials..."
         );
         assert!(logged.lock().unwrap()[1]
-            .starts_with("Existing Prime CLI key cannot upload Prime Agent traces ("));
+            .starts_with("Existing Prime CLI key cannot upload Toloka traces ("));
     }
 
     #[tokio::test]

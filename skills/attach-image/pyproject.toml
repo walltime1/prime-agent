@@ -1,5 +1,5 @@
 [project]
-name = "prime-agent-skill-attach-image"
+name = "toloka-skill-attach-image"
 version = "0.1.0"
 description = "Load on-disk images into the model's context as viewable attachments."
 requires-python = ">=3.10"

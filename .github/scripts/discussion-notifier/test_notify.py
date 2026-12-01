@@ -479,7 +479,7 @@ class NotificationTests(unittest.TestCase):
             {"event": "pull_request"},
             {"event": "pull_request_target"},
             {"path": ".github/workflows/other.yml"},
-            {"head_repository": {"full_name": "contributor/prime-agent"}},
+            {"head_repository": {"full_name": "contributor/toloka"}},
             {"head_branch": "feature/test"},
         ]:
             with (

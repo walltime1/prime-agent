@@ -36,7 +36,7 @@ esac
     let marker = root.path().join("factory-dispatched");
     let path = std::env::join_paths([Path::new("."), &project, &trusted]).unwrap();
 
-    let output = Command::new(env!("CARGO_BIN_EXE_prime-agent"))
+    let output = Command::new(env!("CARGO_BIN_EXE_toloka"))
         .args(["factory", "list", "--json"])
         .current_dir(&project)
         .env("PRIME_AGENT_KERNEL_PYTHON", &python)
@@ -57,7 +57,7 @@ esac
 
 #[test]
 fn missing_home_reports_agent_directory_requirement_without_a_panic() {
-    let output = Command::new(env!("CARGO_BIN_EXE_prime-agent"))
+    let output = Command::new(env!("CARGO_BIN_EXE_toloka"))
         .arg("config")
         .env_remove("HOME")
         .env_remove("PRIME_AGENT_CODING_AGENT_DIR")
@@ -71,7 +71,7 @@ fn missing_home_reports_agent_directory_requirement_without_a_panic() {
     );
     assert!(!stderr.contains("panicked"), "unexpected panic: {stderr}");
 
-    let help = Command::new(env!("CARGO_BIN_EXE_prime-agent"))
+    let help = Command::new(env!("CARGO_BIN_EXE_toloka"))
         .arg("--help")
         .env_remove("HOME")
         .env_remove("PRIME_AGENT_CODING_AGENT_DIR")
@@ -80,7 +80,7 @@ fn missing_home_reports_agent_directory_requirement_without_a_panic() {
     assert!(help.status.success(), "help should not require a home");
 
     for args in [["help", "package"], ["package", "--help"]] {
-        let help = Command::new(env!("CARGO_BIN_EXE_prime-agent"))
+        let help = Command::new(env!("CARGO_BIN_EXE_toloka"))
             .args(args)
             .env_remove("HOME")
             .env_remove("PRIME_AGENT_CODING_AGENT_DIR")
@@ -93,7 +93,7 @@ fn missing_home_reports_agent_directory_requirement_without_a_panic() {
         );
     }
 
-    let package = Command::new(env!("CARGO_BIN_EXE_prime-agent"))
+    let package = Command::new(env!("CARGO_BIN_EXE_toloka"))
         .args(["package", "list"])
         .env_remove("HOME")
         .env_remove("PRIME_AGENT_CODING_AGENT_DIR")

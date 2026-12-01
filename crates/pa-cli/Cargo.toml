@@ -3,7 +3,7 @@ name = "pa-cli"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "The prime-agent binary."
+description = "The toloka binary."
 
 [dependencies]
 pa-types = { path = "../pa-types" }
@@ -20,7 +20,7 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 
 [[bin]]
-name = "prime-agent"
+name = "toloka"
 path = "src/main.rs"
 
 [dev-dependencies]

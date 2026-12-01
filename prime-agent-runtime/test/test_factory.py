@@ -8149,7 +8149,7 @@ class MachineFileParseTest(unittest.TestCase):
                 'name: "sweep"\n'
                 "description: 'It: reviews things.'\n"
                 "version: 1\n"
-                "author: Prime Agent\n"
+                "author: Toloka\n"
                 "---"
             )
         )

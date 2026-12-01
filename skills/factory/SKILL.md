@@ -48,7 +48,7 @@ user to run `/factory on` and restart the client.
   per machine — the bundled seeds ship inside the runtime package (wheel
   package data, `rlm/machines/<name>/MACHINE.md`; `PRIME_AGENT_MACHINES_DIR`
   redirects that level at a team directory), and the personal library
-  lives under the agent dir. `prime-agent factory list | import | export`
+  lives under the agent dir. `toloka factory list | import | export`
   manages them. The seeds are `builder`, `pr-manager`, and `review-sweep`.
 - The TUI factory page: the activity dock's `⚙ N factory` group (Enter or
   click) opens one live diagram per run, newest run first. The up/down

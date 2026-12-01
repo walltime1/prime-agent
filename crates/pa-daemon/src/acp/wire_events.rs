@@ -26,10 +26,7 @@ pub struct WireMappingState {
 impl WireMappingState {
     fn start_assistant_message(&mut self) -> String {
         self.next_assistant_message_sequence += 1;
-        let id = format!(
-            "prime-agent-assistant-{}",
-            self.next_assistant_message_sequence
-        );
+        let id = format!("toloka-assistant-{}", self.next_assistant_message_sequence);
         self.active_assistant_message_id = Some(id.clone());
         id
     }
@@ -406,12 +403,12 @@ pub fn wire_updates(event: &Value, state: &mut WireMappingState) -> Vec<AcpSessi
 }
 
 /// The synthetic tool-call id of a user-level bash run:
-/// `prime-agent-bash-<runId>`; a run without an id keys the bare prefix
+/// `toloka-bash-<runId>`; a run without an id keys the bare prefix
 /// (TS `bashToolCallId`).
 fn bash_tool_call_id(run_id: Option<String>) -> String {
     match run_id {
-        Some(run_id) => format!("prime-agent-bash-{run_id}"),
-        None => "prime-agent-bash".to_string(),
+        Some(run_id) => format!("toloka-bash-{run_id}"),
+        None => "toloka-bash".to_string(),
     }
 }
 

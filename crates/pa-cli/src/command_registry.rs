@@ -121,7 +121,7 @@ pub const COMMAND_SPECS: &[CommandSpec] = &[
         "Show or change usage telemetry",
     )
     .description(
-        "Prime Agent sends pseudonymous usage and performance metrics, never prompts, responses, tool content, file paths, or repository data. status (the default) shows whether telemetry is on and why, where it sends, and the installation id; on and off save the choice in settings.",
+        "Toloka sends pseudonymous usage and performance metrics, never prompts, responses, tool content, file paths, or repository data. status (the default) shows whether telemetry is on and why, where it sends, and the installation id; on and off save the choice in settings.",
     ),
     CommandSpec::new(
         &["doctor"],
@@ -218,11 +218,11 @@ pub const COMMAND_SPECS: &[CommandSpec] = &[
         "--source <url>     The https:// origin recorded as the release's install source (managed installs; required there with --archive)",
     ])
     .description(
-        "`prime-agent update` fetches the update channel's installer (stable: \
-         https://app.primeintellect.ai/prime-agent/install.sh; nightly: install-beta.sh from the \
-         release download base — never a GitHub raw or workflow URL) and runs it, which installs \
-         the latest Prime Agent build; your sessions and configuration (~/.prime/agent) are never \
-         touched. Restart prime-agent after the update to run the new build.",
+        "`toloka update` fetches the update channel's installer (stable: \
+         https://raw.githubusercontent.com/walltime1/prime-agent/main/install-rust.sh; nightly: \
+         install-beta.sh from the release download base) and runs it, which installs \
+         the latest Toloka build; your sessions and configuration (~/.toloka/agent) are never \
+         touched. Restart toloka after the update to run the new build.",
     ),
     CommandSpec::new(&["model"], "model list [search]", "Inspect available models"),
     CommandSpec::new(&["model", "list"], "model list [search]", "List available models"),

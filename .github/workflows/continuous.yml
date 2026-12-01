@@ -1,4 +1,4 @@
-# Continuous build pipeline for Prime Agent (Rust).
+# Continuous build pipeline for Toloka (Rust).
 #
 # Builds the 4-target release matrix on every push to `main` and
 # uploads the tarballs as workflow artifacts (downloadable from the run page).
@@ -172,26 +172,26 @@ jobs:
           # the new key builds cold; the marker moves only with reviewed
           # baseline changes (same protocol as the image digest below).
           key: ${{ matrix.target }}-glibc235
-      # Only the shipped binary links here: the job packages `prime-agent`
+      # Only the shipped binary links here: the job packages `toloka`
       # alone, so pa-daemon's [[bin]] would be a second thin-LTO link with
       # no consumer (~26% of the build step, measured).
       - name: Build (release, locked)
-        run: cargo build --release --locked --target ${{ matrix.target }} -j 4 -p pa-cli --bin prime-agent
+        run: cargo build --release --locked --target ${{ matrix.target }} -j 4 -p pa-cli --bin toloka
       - name: Split the shipped binary + split-debug decoder (Option C posture)
         run: |
           set -euo pipefail
           version="$(sed -n 's/^version *= *"\([^"]*\)".*/\1/p' Cargo.toml | head -1)"
           [[ -n "${version}" ]] || { echo "could not read the workspace version"; exit 1; }
           python3 scripts/release/split_debug.py \
-            --binary "target/${{ matrix.target }}/release/prime-agent" \
-            --shipped "target/${{ matrix.target }}/dist/prime-agent" \
+            --binary "target/${{ matrix.target }}/release/toloka" \
+            --shipped "target/${{ matrix.target }}/dist/toloka" \
             --out "target/${{ matrix.target }}/dist" \
             --version "${version}" \
             --target "${{ matrix.target }}"
       - name: "GLIBC baseline gate: no symbols above GLIBC_2.35 (Ubuntu 22.04)"
         run: |
           set -euo pipefail
-          bin="target/${{ matrix.target }}/dist/prime-agent"
+          bin="target/${{ matrix.target }}/dist/toloka"
           syms="$(objdump -T "${bin}" | grep -o 'GLIBC_[0-9.]*' || true)"
           if [ -z "${syms}" ]; then
             echo "::error::could not inspect ${bin} with objdump (no GLIBC symbols found) - refusing to pass the gate without evidence"
@@ -226,8 +226,8 @@ jobs:
             --version "${version}" \
             --target "${{ matrix.target }}" \
             --sha "${GITHUB_SHA}" \
-            --binary "target/${{ matrix.target }}/dist/prime-agent" \
-            --decoder "target/${{ matrix.target }}/dist/prime-agent-${version}-$(case "${{ matrix.target }}" in x86_64*) echo linux-x64;; aarch64*) echo linux-arm64;; esac).debug.gz" \
+            --binary "target/${{ matrix.target }}/dist/toloka" \
+            --decoder "target/${{ matrix.target }}/dist/toloka-${version}-$(case "${{ matrix.target }}" in x86_64*) echo linux-x64;; aarch64*) echo linux-arm64;; esac).debug.gz" \
             --catalog-assets "target/${{ matrix.target }}/catalog-assets" \
             --out-dir "target/${{ matrix.target }}/dist"
           cat "target/${{ matrix.target }}/dist/manifest.json"
@@ -246,7 +246,7 @@ jobs:
         with:
           name: artifacts-${{ matrix.target }}
           path: |
-            target/${{ matrix.target }}/dist/prime-agent-*
+            target/${{ matrix.target }}/dist/toloka-*
             target/${{ matrix.target }}/dist/SHA256SUMS
             target/${{ matrix.target }}/dist/manifest.json
           if-no-files-found: error
@@ -293,11 +293,11 @@ jobs:
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
         with:
           key: ${{ matrix.target }}
-      # Only the shipped binary links here: the job packages `prime-agent`
+      # Only the shipped binary links here: the job packages `toloka`
       # alone, so pa-daemon's [[bin]] would be a second thin-LTO link with
       # no consumer (~26% of the build step, measured).
       - name: Build (release, locked)
-        run: cargo build --release --locked --target ${{ matrix.target }} -j 4 -p pa-cli --bin prime-agent
+        run: cargo build --release --locked --target ${{ matrix.target }} -j 4 -p pa-cli --bin toloka
       # The live catalog from prime-agent-catalog (public; no token needed)
       # at the commit the catalog-ref job resolved: a fresh install's first
       # model list comes from this snapshot, identical across targets.
@@ -320,7 +320,7 @@ jobs:
             --version "${version}" \
             --target "${{ matrix.target }}" \
             --sha "${GITHUB_SHA}" \
-            --binary "target/${{ matrix.target }}/release/prime-agent" \
+            --binary "target/${{ matrix.target }}/release/toloka" \
             --catalog-assets "target/${{ matrix.target }}/catalog-assets" \
             --out-dir "target/${{ matrix.target }}/dist"
           cat "target/${{ matrix.target }}/dist/manifest.json"
@@ -345,7 +345,7 @@ jobs:
         with:
           name: artifacts-${{ matrix.target }}
           path: |
-            target/${{ matrix.target }}/dist/prime-agent-*
+            target/${{ matrix.target }}/dist/toloka-*
             target/${{ matrix.target }}/dist/SHA256SUMS
             target/${{ matrix.target }}/dist/manifest.json
           if-no-files-found: error

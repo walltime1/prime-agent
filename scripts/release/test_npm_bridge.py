@@ -33,7 +33,7 @@ class NpmBridgeTests(unittest.TestCase):
         self.repo.mkdir()
         self.fallback_tarball = self.root / "fallback.tgz"
         fallback_files = {
-            "package/package.json": json.dumps({"name": "prime-agent", "version": "0.9.8",
+            "package/package.json": json.dumps({"name": "toloka", "version": "0.9.8",
                 "dependencies": {}, "scripts": {"postinstall": "exit 91"}}).encode(),
             "package/dist/bundle/cli-node.js": b'''#!/usr/bin/env node
 if (process.argv[2] === "--version") console.log("0.9.8");
@@ -97,9 +97,9 @@ echo "installer output stays on stderr"
 if [ "${FAIL_INSTALL:-0}" = 1 ]; then exit 23; fi
 test "$PRIME_AGENT_DEFER_DAEMON_STOP" = "${EXPECT_DEFER:-0}"
 test "$PRIME_AGENT_USE_LEGACY_DAEMON_SOCKET" = 1
-mkdir -p "$PRIME_AGENT_RUST_PREFIX/share/prime-agent"
-cp "$FIXTURE_NATIVE" "$PRIME_AGENT_RUST_PREFIX/share/prime-agent/prime-agent"
-printf '%s\\n' "$PRIME_AGENT_VERSION" > "$PRIME_AGENT_RUST_PREFIX/share/prime-agent/version"
+mkdir -p "$PRIME_AGENT_RUST_PREFIX/share/toloka"
+cp "$FIXTURE_NATIVE" "$PRIME_AGENT_RUST_PREFIX/share/toloka/toloka"
+printf '%s\\n' "$PRIME_AGENT_VERSION" > "$PRIME_AGENT_RUST_PREFIX/share/toloka/version"
 mkdir -p "$PRIME_AGENT_RUST_PREFIX/share/.prime-agent-npm-bridge"
 touch "$PRIME_AGENT_RUST_PREFIX/share/.prime-agent-npm-bridge/legacy-daemon-socket"
 ''')
@@ -113,7 +113,7 @@ touch "$PRIME_AGENT_RUST_PREFIX/share/.prime-agent-npm-bridge/legacy-daemon-sock
                         "--prefix", str(self.npm_prefix), str(self.out / self.metadata["tarball"])],
                        env=self.env, capture_output=True, text=True)
         self.assertEqual(installed.returncode, 0, installed.stderr)
-        self.entrypoint = self.npm_prefix / "lib/node_modules/prime-agent/dist/bundle/cli.js"
+        self.entrypoint = self.npm_prefix / "lib/node_modules/toloka/dist/bundle/cli.js"
 
     def launch(self, *args, **environment):
         return subprocess.run(["node", str(self.entrypoint), *args],
@@ -152,10 +152,10 @@ touch "$PRIME_AGENT_RUST_PREFIX/share/.prime-agent-npm-bridge/legacy-daemon-sock
         self.assertEqual(self.launch("first").returncode, 0)
         # A subsequent native update replaces its payload, but the npm shim
         # must keep forwarding to it without reinstalling the old pinned release.
-        payload = self.prefix / "share/prime-agent"
+        payload = self.prefix / "share/toloka"
         shutil.rmtree(payload)
         payload.mkdir()
-        shutil.copy2(self.fixture, payload / "prime-agent")
+        shutil.copy2(self.fixture, payload / "toloka")
         result = self.launch("after-native-update")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.installs.read_text(), "install\n")
@@ -291,7 +291,7 @@ child.on("exit",code=>{process.exitCode=code;});
 
     def test_missing_native_install_is_repaired(self):
         self.assertEqual(self.launch().returncode, 0)
-        (self.prefix / "share/prime-agent/prime-agent").unlink()
+        (self.prefix / "share/toloka/toloka").unlink()
         self.assertEqual(self.launch().returncode, 0)
         self.assertEqual(self.installs.read_text(), "install\ninstall\n")
 
@@ -300,7 +300,7 @@ child.on("exit",code=>{process.exitCode=code;});
         self.env["PRIME_AGENT_RUST_PREFIX"] = str(self.prefix)
         self.assertEqual(self.launch("first").returncode, 0)
         # npm owns this link and may replace it during npm install at any time.
-        command = self.prefix / "bin/prime-agent"
+        command = self.prefix / "bin/toloka"
         self.assertEqual(command.resolve(), self.entrypoint.resolve())
         result = subprocess.run([str(command), "after-npm-reinstall"], env=self.env,
                                 capture_output=True, text=True, timeout=10)
@@ -312,7 +312,7 @@ child.on("exit",code=>{process.exitCode=code;});
         self.env.pop("PRIME_AGENT_DAEMON_SOCKET", None)
         self.env["TMPDIR"] = str(self.root / "sockets")
         self.assertEqual(self.launch("--internal-update-restart-coordinator", EXPECT_DEFER="1").returncode, 0)
-        expected = str(self.root / "sockets" / f"prime-agent-{os.getuid()}" / "daemon.sock")
+        expected = str(self.root / "sockets" / f"toloka-{os.getuid()}" / "daemon.sock")
         result = self.launch("socket")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.strip(), expected)
@@ -329,15 +329,15 @@ child.on("exit",code=>{process.exitCode=code;});
         section = section.split("# The cmd/PowerShell launcher twin", 1)[0]
         section = "# --- the launcher (the takeover lives here)" + section
         self.env["PRIME_AGENT_RUST_PREFIX"] = str(self.npm_prefix)
-        payload = self.npm_prefix / "share/prime-agent"
+        payload = self.npm_prefix / "share/toloka"
         payload.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(self.fixture, payload / "prime-agent")
-        (payload / "prime-agent").chmod(0o755)
+        shutil.copyfile(self.fixture, payload / "toloka")
+        (payload / "toloka").chmod(0o755)
         (payload / "version").write_text("1.0.0\n")
         return subprocess.run(["sh", "-eu"], input='''
 PREFIX="$PRIME_AGENT_RUST_PREFIX"
 bin_dir="$PREFIX/bin"
-launcher="$bin_dir/prime-agent"
+launcher="$bin_dir/toloka"
 WINDOWS=no
 say() { :; }; note() { :; }; die() { echo "$*" >&2; exit 1; }
 trap '[ -z "${launcher_tmp:-}" ] || rm -f "$launcher_tmp"' EXIT
@@ -349,7 +349,7 @@ trap '[ -z "${launcher_tmp:-}" ] || rm -f "$launcher_tmp"' EXIT
         receipt_dir = self.npm_prefix / "share/.prime-agent-npm-bridge"
         receipt_dir.mkdir(parents=True)
         (receipt_dir / "1.0.0").write_text("installed\n")
-        command = self.npm_prefix / "bin/prime-agent"
+        command = self.npm_prefix / "bin/toloka"
         foreign_entry = self.root / "unrelated.js"
         foreign_entry.write_text(self.entrypoint.read_text())
         for flag, target, preserved in (("1", self.entrypoint, True),
@@ -370,13 +370,13 @@ trap '[ -z "${launcher_tmp:-}" ] || rm -f "$launcher_tmp"' EXIT
                                             text=True, capture_output=True, timeout=10)
                 self.assertEqual(relaunched.returncode, 0, relaunched.stderr)
                 self.assertEqual(relaunched.stdout.strip(), "1.0.0")
-                self.assertEqual(list(command.parent.glob(".prime-agent.*")), [])
+                self.assertEqual(list(command.parent.glob(".toloka.*")), [])
 
     def test_real_launcher_pin_respects_the_sun_path_limit(self):
         # The launcher pins the daemon socket env; a TMPDIR whose pin cannot
         # fit the non-Linux 103-byte sun_path limit must pin /tmp instead
         # (the same fallback pa-daemon socket_dir() gives the binary default).
-        command = self.npm_prefix / "bin/prime-agent"
+        command = self.npm_prefix / "bin/toloka"
         result = self.install_real_launcher()
         self.assertEqual(result.returncode, 0, result.stderr)
         # The PATH shim makes both arms testable on every platform.
@@ -399,7 +399,7 @@ trap '[ -z "${launcher_tmp:-}" ] || rm -f "$launcher_tmp"' EXIT
     def test_utf8_socket_limit_applies_to_launcher_and_stop_probe(self):
         result = self.install_real_launcher()
         self.assertEqual(result.returncode, 0, result.stderr)
-        command = self.npm_prefix / "bin/prime-agent"
+        command = self.npm_prefix / "bin/toloka"
         installer = (Path(__file__).resolve().parents[2] / "install-rust.sh").read_text()
         stop_probe = installer.split('rust_socket="${TMPDIR:-/tmp}', 1)[1]
         stop_probe = 'rust_socket="${TMPDIR:-/tmp}' + stop_probe.split('env_socket=', 1)[0]
@@ -431,11 +431,11 @@ trap '[ -z "${launcher_tmp:-}" ] || rm -f "$launcher_tmp"' EXIT
                         self.assertEqual(stop.stdout, expected)
 
     def test_stale_bridge_does_not_downgrade_newer_native_without_receipt(self):
-        payload = self.prefix / "share/prime-agent"
+        payload = self.prefix / "share/toloka"
         payload.mkdir(parents=True)
-        executable = payload / "prime-agent"
+        executable = payload / "toloka"
         executable.write_text('''#!/usr/bin/env node
-if (process.argv[2] === "--version") console.log("prime-agent 1.2.0");
+if (process.argv[2] === "--version") console.log("toloka 1.2.0");
 else if (process.argv[2] === "socket") console.log(process.env.PRIME_AGENT_DAEMON_SOCKET);
 else console.log(JSON.stringify(process.argv.slice(2)));
 ''')
@@ -505,7 +505,7 @@ else console.log(JSON.stringify(process.argv.slice(2)));
         fake_bin = self.root / "fake-bin"
         fake_bin.mkdir()
         npm_root = self.root / "npm-root"
-        package_dir = npm_root / "prime-agent"
+        package_dir = npm_root / "toloka"
         package_dir.mkdir(parents=True)
         uninstalls = self.root / "uninstalls"
         fake_npm = fake_bin / "npm"
@@ -517,7 +517,7 @@ if [ "$1" = root ]; then echo "$TEST_NPM_ROOT"; else echo uninstall >> "$TEST_UN
             with self.subTest(flag=flag, bridge=bridge):
                 uninstalls.unlink(missing_ok=True)
                 (package_dir / "package.json").write_text(json.dumps({
-                    "name": "prime-agent", "version": "1.0.0" if bridge else "0.9.8",
+                    "name": "toloka", "version": "1.0.0" if bridge else "0.9.8",
                     "primeAgentRustBridge": bridge}))
                 result = subprocess.run(["sh", "-eu"], input='''
 WINDOWS=no
@@ -549,19 +549,19 @@ class InstallerTakeoverTests(unittest.TestCase):
                 root = Path(temp)
                 prefix = root / "native prefix"
                 npm_prefix = prefix if shared else root / "npm prefix"
-                package = npm_prefix / "lib/node_modules/prime-agent"
+                package = npm_prefix / "lib/node_modules/toloka"
                 package.mkdir(parents=True)
                 (package / "package.json").write_text(json.dumps({
-                    "name": "prime-agent", "version": "0.9.8", "bin": {"prime-agent": "cli.js"}}))
+                    "name": "toloka", "version": "0.9.8", "bin": {"toloka": "cli.js"}}))
                 (package / "cli.js").write_text("#!/usr/bin/env node\nconsole.log('0.9.8');\n")
                 (package / "cli.js").chmod(0o755)
                 (npm_prefix / "bin").mkdir()
-                (npm_prefix / "bin/prime-agent").symlink_to("../lib/node_modules/prime-agent/cli.js")
+                (npm_prefix / "bin/toloka").symlink_to("../lib/node_modules/toloka/cli.js")
                 (prefix / "bin").mkdir(parents=True, exist_ok=True)
-                payload = prefix / "share/prime-agent"
+                payload = prefix / "share/toloka"
                 payload.mkdir(parents=True)
-                (payload / "prime-agent").write_text("#!/bin/sh\nprintf '0.10.0\\n'\n")
-                (payload / "prime-agent").chmod(0o755)
+                (payload / "toloka").write_text("#!/bin/sh\nprintf '0.10.0\\n'\n")
+                (payload / "toloka").chmod(0o755)
                 env = {"PATH": os.environ["PATH"], "HOME": temp, "PREFIX": str(prefix),
                        "UVPY": sys.executable, "TEST_UNINSTALL_FAIL": str(uninstall_fails),
                        "npm_config_prefix": str(npm_prefix),
@@ -570,7 +570,7 @@ class InstallerTakeoverTests(unittest.TestCase):
                        "npm_config_globalconfig": str(root / "empty-global-npmrc")}
                 result = subprocess.run(["sh", "-eu"], input='''
 bin_dir="$PREFIX/bin"
-launcher="$bin_dir/prime-agent"
+launcher="$bin_dir/toloka"
 WINDOWS=no
 say() { :; }; note() { :; }; die() { echo "$*" >&2; exit 1; }
 step_start() { :; }; step_ok() { :; }; step_fail() { :; }; todo() { :; }
@@ -591,16 +591,16 @@ npm() {
                     env=env, text=True, capture_output=True, timeout=30)
                 self.assertFalse(package.exists(), result.stderr)
                 self.assertEqual(result.returncode, 143 if uninstall_fails == 2 else 0, result.stderr)
-                probe = subprocess.run([str(prefix / "bin/prime-agent"), "--version"],
+                probe = subprocess.run([str(prefix / "bin/toloka"), "--version"],
                                        env=env, text=True, capture_output=True, timeout=10)
                 self.assertEqual((probe.returncode, probe.stdout.strip()), (0, "0.10.0"), probe.stderr)
-                self.assertEqual(list((prefix / "bin").glob(".prime-agent.*")), [])
+                self.assertEqual(list((prefix / "bin").glob(".toloka.*")), [])
 
     def test_failed_version_probe_is_install_failure(self):
         installer = (Path(__file__).resolve().parents[2] / "install-rust.sh").read_text()
         verification = installer.split("# --- verify: the launcher must answer --version", 1)[1].split("\n", 1)[1].split("# --- the summary", 1)[0]
         result = subprocess.run(["sh", "-eu"], input='''
-install_probe_launcher=/nonexistent/prime-agent
+install_probe_launcher=/nonexistent/toloka
 say() { :; }; die() { echo "$*" >&2; exit 1; }
 ''' + verification, text=True, capture_output=True)
         self.assertNotEqual(result.returncode, 0, "a broken launcher must not certify installation")

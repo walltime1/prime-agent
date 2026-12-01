@@ -235,7 +235,7 @@ fn daemon_attached_command(
     socket: &std::path::Path,
     args: &[&str],
 ) -> Command {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_prime-agent"));
+    let mut command = Command::new(env!("CARGO_BIN_EXE_toloka"));
     command
         .args(args)
         .arg("--daemon-socket")
@@ -255,7 +255,7 @@ fn daemon_attached_command(
 
 /// The sandbox's single worker descriptor.
 fn worker_descriptor(home: &std::path::Path) -> Value {
-    std::fs::read_dir(home.join(".prime/agent/daemon-workers"))
+    std::fs::read_dir(home.join(".toloka/agent/daemon-workers"))
         .expect("descriptor instances")
         .flatten()
         .flat_map(|instance| {
@@ -298,7 +298,7 @@ const TIMEOUT: Duration = Duration::from_mins(1);
 
 /// Assert a settled turn's stop reason, printing the whole response
 /// envelope on mismatch: an `internal_error`'s failure text (the
-/// `prime-agent turn failed: <failure>` message) is otherwise lost — the
+/// `toloka turn failed: <failure>` message) is otherwise lost — the
 /// `stopReason: null` arms of `assert_eq!` show only the null.
 fn assert_end_turn(response: &Value) {
     assert_eq!(
@@ -331,8 +331,8 @@ fn acp_initialize_matches_the_ts_golden() {
     // ACP MCP server admission is served, so the http capability is advertised.
     assert_eq!(capabilities["mcpCapabilities"], json!({ "http": true }));
     let info = &result["agentInfo"];
-    assert_eq!(info["name"], "prime-agent");
-    assert_eq!(info["title"], "Prime Agent");
+    assert_eq!(info["name"], "toloka");
+    assert_eq!(info["title"], "Toloka");
     assert_eq!(
         result["_meta"],
         json!({ "ai.primeintellect.prime-agent": {} })
@@ -456,10 +456,7 @@ fn acp_prompt_chunk_carries_the_assistant_message_id() {
         .iter()
         .find(|update| update["params"]["update"]["sessionUpdate"] == "agent_message_chunk")
         .expect("a message chunk");
-    assert_eq!(
-        chunk["params"]["update"]["messageId"],
-        "prime-agent-assistant-1"
-    );
+    assert_eq!(chunk["params"]["update"]["messageId"], "toloka-assistant-1");
     assert_eq!(
         chunk["params"]["update"]["content"],
         json!({ "type": "text", "text": "ACP-OK" })
@@ -527,7 +524,7 @@ fn acp_error_shapes_match_the_ts_goldens() {
     assert_eq!(response["error"]["code"], -32603);
     assert_eq!(
         response["error"]["data"]["details"],
-        "prime-agent ACP mode hosts one session per connection; start another prime-agent process for a second session"
+        "toloka ACP mode hosts one session per connection; start another toloka process for a second session"
     );
 
     // Unknown method (ts-errors.jsonl).
@@ -659,7 +656,7 @@ fn acp_mcp_admission_rejects_a_second_session_only_when_open() {
     assert_eq!(second_response["error"]["message"], "Internal error");
     assert_eq!(
         second_response["error"]["data"]["details"],
-        "prime-agent ACP mode hosts one session per connection; start another prime-agent process for a second session"
+        "toloka ACP mode hosts one session per connection; start another toloka process for a second session"
     );
     let close = client.request("session/close", &json!({ "sessionId": session_id }));
     let (close_response, _) = client.wait_response(close, TIMEOUT);
@@ -881,7 +878,7 @@ fn acp_mode_daemon_unreachable_exits_1_without_fallback() {
         "the startup failure is an error line: {stderr}"
     );
     assert!(
-        stderr.contains("Timed out waiting for the Prime Agent daemon to start"),
+        stderr.contains("Timed out waiting for the Toloka daemon to start"),
         "the daemon never became reachable: {stderr}"
     );
 }
@@ -1236,7 +1233,7 @@ fn acp_session_load_refused_by_a_busy_worker_keeps_the_startup_binding() {
 
 #[test]
 fn acp_session_list_and_load_restore_a_saved_session_in_a_new_process() {
-    // The first process's resident session is listed by its prime-agent
+    // The first process's resident session is listed by its toloka
     // session id and loads in a second process: the conversation replays
     // before the load response, and the next prompt runs on the same live
     // worker (the script's second answer).
@@ -1440,7 +1437,7 @@ fn acp_daemon_attached_close_keeps_the_worker_and_new_rebinds_it() {
     assert_eq!(sessions[0]["activeSessionId"], active_session_id);
 
     let second = new_session(&mut client);
-    // The ACP session id is the daemon session's prime-agent session id.
+    // The ACP session id is the daemon session's toloka session id.
     assert_eq!(second, first);
     let updates = assert_prompt_ends_turn(&mut client, &second, "Name a mountain.");
     let chunk = updates
@@ -1448,10 +1445,7 @@ fn acp_daemon_attached_close_keeps_the_worker_and_new_rebinds_it() {
         .find(|update| update["params"]["update"]["sessionUpdate"] == "agent_message_chunk")
         .expect("a message chunk");
     // The event mapping restarts with the session, like TS.
-    assert_eq!(
-        chunk["params"]["update"]["messageId"],
-        "prime-agent-assistant-1"
-    );
+    assert_eq!(chunk["params"]["update"]["messageId"], "toloka-assistant-1");
     let sessions = live_sessions(&socket);
     assert_eq!(sessions.len(), 1, "{sessions:?}");
     assert_eq!(
@@ -2285,7 +2279,7 @@ fn acp_daemon_attached_forwards_cli_session_options() {
 }
 
 /// Spawn with compaction settings written into the worker's agent dir
-/// (`<home>/.prime/agent`: the worker inherits the child's HOME).
+/// (`<home>/.toloka/agent`: the worker inherits the child's HOME).
 fn spawn_with_compaction_settings(
     args: &[&str],
     script: &serde_json::Value,
@@ -2293,9 +2287,9 @@ fn spawn_with_compaction_settings(
     keep_recent_tokens: u64,
 ) -> AcpChild {
     let home = tempfile::TempDir::new().unwrap();
-    std::fs::create_dir_all(home.path().join(".prime/agent")).expect("agent dir");
+    std::fs::create_dir_all(home.path().join(".toloka/agent")).expect("agent dir");
     std::fs::write(
-        home.path().join(".prime/agent/settings.json"),
+        home.path().join(".toloka/agent/settings.json"),
         json!({
             "compaction": {
                 "enabled": true,
@@ -2580,8 +2574,8 @@ fn kernel_python() -> Option<std::path::PathBuf> {
         return Some(explicit);
     }
     let candidate = std::path::PathBuf::from(std::env::var("HOME").map_or_else(
-        |_| "/home/ubuntu/.prime/agent/kernel-venv/bin/python".to_string(),
-        |home| format!("{home}/.prime/agent/kernel-venv/bin/python"),
+        |_| "/home/ubuntu/.toloka/agent/kernel-venv/bin/python".to_string(),
+        |home| format!("{home}/.toloka/agent/kernel-venv/bin/python"),
     ));
     if candidate.exists() {
         return Some(candidate);
@@ -2593,7 +2587,7 @@ fn kernel_python() -> Option<std::path::PathBuf> {
     None
 }
 
-/// The namespaced prime-agent payload of one session/update frame.
+/// The namespaced toloka payload of one session/update frame.
 fn update_meta(frame: &Value) -> &Value {
     &frame["params"]["update"]["_meta"]["ai.primeintellect.prime-agent"]
 }
@@ -2954,10 +2948,7 @@ fn acp_user_bash_maps_to_a_synthetic_tool_call() {
     let start = client.wait_frame(TIMEOUT, |frame| {
         frame["params"]["update"]["sessionUpdate"] == "tool_call"
     });
-    assert_eq!(
-        start["params"]["update"]["toolCallId"],
-        "prime-agent-bash-r1"
-    );
+    assert_eq!(start["params"]["update"]["toolCallId"], "toloka-bash-r1");
     assert_eq!(start["params"]["update"]["title"], "printf hi");
     assert_eq!(start["params"]["update"]["kind"], "execute");
     assert_eq!(
@@ -2966,7 +2957,7 @@ fn acp_user_bash_maps_to_a_synthetic_tool_call() {
     );
     let output = client.wait_frame(TIMEOUT, |frame| {
         frame["params"]["update"]["sessionUpdate"] == "tool_call_update"
-            && frame["params"]["update"]["toolCallId"] == "prime-agent-bash-r1"
+            && frame["params"]["update"]["toolCallId"] == "toloka-bash-r1"
             && frame["params"]["update"]["status"] == "in_progress"
     });
     assert_eq!(
@@ -2975,7 +2966,7 @@ fn acp_user_bash_maps_to_a_synthetic_tool_call() {
     );
     let end = client.wait_frame(TIMEOUT, |frame| {
         frame["params"]["update"]["sessionUpdate"] == "tool_call_update"
-            && frame["params"]["update"]["toolCallId"] == "prime-agent-bash-r1"
+            && frame["params"]["update"]["toolCallId"] == "toloka-bash-r1"
             && frame["params"]["update"]["status"] == "completed"
     });
     assert!(end["params"]["update"].get("content").is_none(), "{end}");
@@ -3038,7 +3029,7 @@ fn acp_daemon_attached_close_stop_failure_fences_the_session() {
     let (refused_response, _) = client.wait_response(refused, TIMEOUT);
     assert_eq!(
         refused_response["error"]["data"]["details"],
-        "prime-agent ACP mode hosts one session per connection; start another prime-agent process for a second session",
+        "toloka ACP mode hosts one session per connection; start another toloka process for a second session",
         "the close-failed session keeps the single-session slot: {refused_response}"
     );
 

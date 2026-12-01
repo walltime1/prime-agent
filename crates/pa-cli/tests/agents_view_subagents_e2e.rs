@@ -79,7 +79,7 @@ fn spawn_supervisor(dir: &Path) -> Supervisor {
     let socket = dir.join("daemon.sock");
     let agent_dir = dir.join("agent");
     std::fs::create_dir_all(&agent_dir).expect("agent dir");
-    let mut command = Command::new(env!("CARGO_BIN_EXE_prime-agent"));
+    let mut command = Command::new(env!("CARGO_BIN_EXE_toloka"));
     command
         .args(["--mode", "daemon", "--daemon-socket"])
         .arg(&socket)
@@ -103,7 +103,7 @@ fn spawn_supervisor(dir: &Path) -> Supervisor {
         pa_daemon::worker::WORKER_SUPERVISOR_LOST_EXIT_MS_ENV,
         "15000",
     );
-    let child = command.spawn().expect("spawn prime-agent --mode daemon");
+    let child = command.spawn().expect("spawn toloka --mode daemon");
     let deadline = Instant::now() + Duration::from_secs(15);
     while Instant::now() < deadline {
         if socket.exists() {
@@ -450,7 +450,7 @@ async fn agents_view_fires_user_keybindings_from_settings() {
     let session_dir = agent_dir.join("sessions");
     std::fs::create_dir_all(&session_dir).expect("session dir");
     // The settings fixture: one agents-view binding overridden like a user's
-    // `~/.prime/agent/keybindings.json`, loaded through the CLI's manager path.
+    // `~/.toloka/agent/keybindings.json`, loaded through the CLI's manager path.
     std::fs::write(
         agent_dir.join("keybindings.json"),
         r#"{ "app.agents.open": "ctrl+g" }"#,

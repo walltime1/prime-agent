@@ -1,4 +1,4 @@
-"""SQLite-backed World Model for long-horizon Prime Agent runs.
+"""SQLite-backed World Model for long-horizon Toloka runs.
 
 The store decouples parallel worker sessions from shared, structured context:
 workers save raw artifacts to disk and commit provenance-backed updates
@@ -145,11 +145,11 @@ def _now() -> str:
 
 
 def _agent_dir() -> Path:
-    """Resolve the Prime Agent config dir the same way the runtime does."""
+    """Resolve the Toloka config dir the same way the runtime does."""
     raw = (
         os.environ.get("PRIME_AGENT_CODING_AGENT_DIR")
         or os.environ.get("PI_CODING_AGENT_DIR")
-        or str(Path.home() / ".prime" / "agent")
+        or str(Path.home() / ".toloka" / "agent")
     )
     return Path(raw).expanduser()
 

@@ -1164,7 +1164,8 @@ mod idle {
                 "4242 (pa worker (x)) S 1 4242 4242 0 -1 4194560 900 0 0 0 31 7 0 0 20 0 9 0";
             assert_eq!(super::live_ticks(stat), Some(38));
             assert_eq!(super::live_ticks(&stat.replacen(") S", ") Z", 1)), None);
-            let status = "Name:\tprime-agent\nvoluntary_ctxt_switches:\t120\nnonvoluntary_ctxt_switches:\t5\n";
+            let status =
+                "Name:\ttoloka\nvoluntary_ctxt_switches:\t120\nnonvoluntary_ctxt_switches:\t5\n";
             assert_eq!(super::status_switches(status), 125);
         }
 
@@ -1463,7 +1464,7 @@ mod tests {
 
     #[test]
     fn roster_settled_accounts_for_unloaded_pages() {
-        let large = "   ▗█▛▐█▙   ▗▄█▀▗█▀       prime agent v0.10.0
+        let large = "   ▗█▛▐█▙   ▗▄█▀▗█▀       toloka v0.10.0
   ▗█▛ ▟██▙▄██▛ ▟▛         agents 0 running, 0 idle, 200 inactive
 
  >   Search sessions

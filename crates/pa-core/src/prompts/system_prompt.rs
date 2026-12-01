@@ -460,7 +460,7 @@ mod tests {
     fn default_prompt_is_layered_with_static_prefix_first() {
         let breakdown = system_prompt_breakdown(&base_options());
         let prompt = &breakdown.assembled;
-        assert!(prompt.starts_with("# prime-agent harness"));
+        assert!(prompt.starts_with("# toloka harness"));
         assert_eq!(breakdown.segments[0].kind, SegmentKind::Static);
         assert_eq!(breakdown.segments[0].name, "core");
         let names: Vec<&str> = breakdown
@@ -587,7 +587,7 @@ mod tests {
         assert_eq!(breakdown.segments[0].name, "custom");
         assert!(prompt.contains("## AGENTS.md\n\nRule one."));
         assert!(prompt.contains("Working directory: /w"));
-        assert!(!prompt.contains("# prime-agent harness"));
+        assert!(!prompt.contains("# toloka harness"));
         assert!(!prompt.contains("Tier-2 guidance."));
     }
 

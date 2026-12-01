@@ -455,7 +455,7 @@ mod tests {
         for custom_type in [
             "harness_digest",
             "refinement_notice",
-            "prime-agent.worker_recovery",
+            "toloka.worker_recovery",
             AGENT_MESSAGE_CUSTOM_TYPE,
         ] {
             let entries = decoded(&json!({
@@ -476,7 +476,7 @@ mod tests {
         for custom_type in [
             "harness_digest",
             "refinement_notice",
-            "prime-agent.worker_recovery",
+            "toloka.worker_recovery",
             "ipython_state",
             "thread_goal_state",
         ] {

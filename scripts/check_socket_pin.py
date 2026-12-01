@@ -47,9 +47,9 @@ def launch_daemon(command, expected, root, env):
 
 def install_launcher(binary, root, env):
     prefix = root / 'prefix'
-    payload = prefix / 'share/prime-agent'
+    payload = prefix / 'share/toloka'
     payload.mkdir(parents=True)
-    (payload / 'prime-agent').symlink_to(binary)
+    (payload / 'toloka').symlink_to(binary)
     installer = Path(__file__).resolve().parents[1].joinpath('install-rust.sh').read_text()
     marker = '# --- the launcher (the takeover lives here)'
     section = marker + installer.split(marker, 1)[1]
@@ -57,7 +57,7 @@ def install_launcher(binary, root, env):
     script = '''PREFIX="$PRIME_AGENT_RUST_PREFIX"
 bin_dir="$PREFIX/bin"
 mkdir -p "$bin_dir"
-launcher="$bin_dir/prime-agent"
+launcher="$bin_dir/toloka"
 WINDOWS=no
 say() { :; }; note() { :; }; die() { echo "$*" >&2; exit 1; }
 trap '[ -z "${launcher_tmp:-}" ] || rm -f "$launcher_tmp"' EXIT
@@ -67,7 +67,7 @@ trap '[ -z "${launcher_tmp:-}" ] || rm -f "$launcher_tmp"' EXIT
                                cwd=root, text=True, capture_output=True, timeout=15)
     if installed.returncode:
         raise RuntimeError('launcher extraction failed: ' + installed.stderr)
-    return prefix / 'bin/prime-agent'
+    return prefix / 'bin/toloka'
 
 
 def main():
@@ -85,7 +85,7 @@ def main():
             owned.mkdir()
             env = env_for(owned)
             tmp = owned / 'tmp'
-            legacy = tmp / f'prime-agent-{os.getuid()}/daemon.sock'
+            legacy = tmp / f'toloka-{os.getuid()}/daemon.sock'
             command = install_launcher(binary, owned, env)
             marker = owned / 'prefix/share/.prime-agent-npm-bridge/legacy-daemon-socket'
             marker.parent.mkdir()

@@ -133,11 +133,11 @@ mod tests {
         let bin = root_path.join("bin");
         std::fs::create_dir_all(&libexec).unwrap();
         std::fs::create_dir_all(&bin).unwrap();
-        std::fs::write(libexec.join("prime-agent"), b"binary").unwrap();
-        // The Homebrew formula layout: bin/prime-agent -> Cellar libexec.
-        let launcher = bin.join("prime-agent");
-        std::os::unix::fs::symlink(libexec.join("prime-agent"), &launcher).unwrap();
-        let real = libexec.join("prime-agent");
+        std::fs::write(libexec.join("toloka"), b"binary").unwrap();
+        // The Homebrew formula layout: bin/toloka -> Cellar libexec.
+        let launcher = bin.join("toloka");
+        std::os::unix::fs::symlink(libexec.join("toloka"), &launcher).unwrap();
+        let real = libexec.join("toloka");
         assert_eq!(exe_dir_of(&launcher), Some(libexec.clone()));
         assert_eq!(exe_dir_of(&real), Some(libexec));
     }

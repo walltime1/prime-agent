@@ -39,7 +39,7 @@ fn kernel_python() -> Option<PathBuf> {
         return Some(explicit);
     }
     let home = pa_types::platform::home_dir().expect("home dir");
-    let candidate = home.join(".prime/agent/kernel-venv/bin/python");
+    let candidate = home.join(".toloka/agent/kernel-venv/bin/python");
     if candidate.exists() {
         return Some(candidate);
     }
