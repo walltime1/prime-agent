@@ -56,6 +56,8 @@ impl SessionUi {
         tokio::spawn(Self::prompt_submit_worker(orders_rx, prompt_notes.clone()));
         let mut session = SessionUi {
             client,
+            sandbox_mode: None,
+            pending_approvals: std::collections::VecDeque::new(),
             active_session_id: String::new(),
             session_id: String::new(),
             attach_event_generation: String::new(),

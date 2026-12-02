@@ -86,6 +86,7 @@ pub(crate) enum Overlay {
         panel: crate::confirm::ConfirmPanel,
         pending: crate::session_ui::PendingConfirm,
     },
+    ApprovalPanel(crate::approval_panel::ApprovalPanel),
     ProviderAuth(crate::provider_auth::ProviderAuthSelector),
     AuthPanel(crate::auth_panel::AuthPanel),
     /// The `/reload` progress box.
@@ -293,6 +294,7 @@ impl AgentView {
                 | Overlay::Info(_)
                 | Overlay::Fork(_)
                 | Overlay::Confirm { .. }
+                | Overlay::ApprovalPanel(_)
                 | Overlay::ShareLoader(_)
                 | Overlay::Reload(_),
             ) => true,

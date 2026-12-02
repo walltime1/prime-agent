@@ -126,6 +126,68 @@ impl OnboardingStage {
     }
 }
 
+/// `sandbox_kernel_started`: one sandboxed kernel boot. Primitive vocabulary
+/// only: the mode/backend/network slugs and the env-scrub flag; never a path.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SandboxKernelStarted {
+    pub mode: &'static str,
+    pub backend: &'static str,
+    pub network: &'static str,
+    pub scrub_env: bool,
+}
+
+impl SandboxKernelStarted {
+    /// Record this sandboxed kernel launch on the telemetry client (fire-and-forget).
+    pub fn track(&self, client: &TelemetryClient) {
+        let mut properties = Properties::new();
+        properties.set("mode", Value::from(self.mode));
+        properties.set("backend", Value::from(self.backend));
+        properties.set("network", Value::from(self.network));
+        properties.set("scrub_env", Value::from(self.scrub_env));
+        client.track("sandbox_kernel_started", properties);
+    }
+}
+
+/// `sandbox_mode_changed`: sandbox mode or network posture changed. Primitive vocabulary
+/// only: mode, network, and source (`"hotkey"`, `"settings"`, `"approval"`, `"unknown"`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SandboxModeChanged {
+    pub mode: &'static str,
+    pub network: &'static str,
+    pub source: &'static str,
+}
+
+impl SandboxModeChanged {
+    /// Record this sandbox mode change on the telemetry client (fire-and-forget).
+    pub fn track(&self, client: &TelemetryClient) {
+        let mut properties = Properties::new();
+        properties.set("mode", Value::from(self.mode));
+        properties.set("network", Value::from(self.network));
+        properties.set("source", Value::from(self.source));
+        client.track("sandbox_mode_changed", properties);
+    }
+}
+
+/// `tool_approval_resolved`: an interactive tool approval prompt resolved. Primitive
+/// vocabulary only: kind, decision, and risky flag; never code, commands, or paths.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ToolApprovalResolved {
+    pub kind: &'static str,
+    pub decision: &'static str,
+    pub risky: bool,
+}
+
+impl ToolApprovalResolved {
+    /// Record this tool approval resolution on the telemetry client (fire-and-forget).
+    pub fn track(&self, client: &TelemetryClient) {
+        let mut properties = Properties::new();
+        properties.set("kind", Value::from(self.kind));
+        properties.set("decision", Value::from(self.decision));
+        properties.set("risky", Value::from(self.risky));
+        client.track("tool_approval_resolved", properties);
+    }
+}
+
 /// `agent startup stage`: one startup phase's timing.
 #[derive(Debug, Clone)]
 pub struct AgentStartupStage {
@@ -232,7 +294,10 @@ impl UpdateHomebrewRefusal {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::catalog::{RUN_TRIGGERS, TOOL_CATEGORIES};
+    use crate::catalog::{
+        RUN_TRIGGERS, SANDBOX_BACKENDS, SANDBOX_MODES, SANDBOX_MODE_CHANGE_SOURCES,
+        SANDBOX_NETWORK_MODES, TOOL_APPROVAL_DECISIONS, TOOL_APPROVAL_KINDS, TOOL_CATEGORIES,
+    };
 
     #[test]
     fn vocabulary_consts_stay_in_the_catalog() {
@@ -254,5 +319,42 @@ mod tests {
         ] {
             assert!(TOOL_CATEGORIES.contains(&category.as_str()));
         }
+    }
+
+    #[test]
+    fn sandbox_kernel_started_tracks_fire_and_forget_with_catalog_vocabulary() {
+        let event = SandboxKernelStarted {
+            mode: "workspace-write",
+            backend: "seatbelt",
+            network: "none",
+            scrub_env: true,
+        };
+        assert!(SANDBOX_MODES.contains(&event.mode));
+        assert!(SANDBOX_BACKENDS.contains(&event.backend));
+        assert!(SANDBOX_NETWORK_MODES.contains(&event.network));
+        // Inert client proves `track` is synchronous and fire-and-forget.
+        event.track(&TelemetryClient::inert());
+    }
+
+    #[test]
+    fn sandbox_mode_changed_and_tool_approval_resolved_track_with_catalog_vocabulary() {
+        let mode_event = SandboxModeChanged {
+            mode: "read-only",
+            network: "none",
+            source: "hotkey",
+        };
+        assert!(SANDBOX_MODES.contains(&mode_event.mode));
+        assert!(SANDBOX_NETWORK_MODES.contains(&mode_event.network));
+        assert!(SANDBOX_MODE_CHANGE_SOURCES.contains(&mode_event.source));
+        mode_event.track(&TelemetryClient::inert());
+
+        let approval_event = ToolApprovalResolved {
+            kind: "bash-command",
+            decision: "allow-once",
+            risky: false,
+        };
+        assert!(TOOL_APPROVAL_KINDS.contains(&approval_event.kind));
+        assert!(TOOL_APPROVAL_DECISIONS.contains(&approval_event.decision));
+        approval_event.track(&TelemetryClient::inert());
     }
 }

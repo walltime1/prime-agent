@@ -366,6 +366,9 @@ impl SessionUi {
             Some(Overlay::Tree(_)) => return self.handle_tree_selector_key(key, view).await,
             Some(Overlay::Fork(_)) => return self.handle_fork_selector_key(key, view).await,
             Some(Overlay::Confirm { .. }) => return self.handle_confirm_key(key, view).await,
+            Some(Overlay::ApprovalPanel(_)) => {
+                return self.handle_approval_panel_key(key, view).await
+            }
             Some(Overlay::ProviderAuth(_)) => {
                 return self.handle_provider_auth_key(key, view).await;
             }

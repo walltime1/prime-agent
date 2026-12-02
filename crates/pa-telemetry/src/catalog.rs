@@ -1259,12 +1259,98 @@ const WEB_SEARCH_PROVIDER_CHANGED: EventRule = EventRule {
     )],
 };
 
+pub(crate) const SANDBOX_MODES: &[&str] = &[
+    "off",
+    "read-only",
+    "workspace-write",
+    "danger-full-access",
+    "unknown",
+];
+
+pub(crate) const SANDBOX_BACKENDS: &[&str] = &["none", "seatbelt", "bubblewrap", "unknown"];
+
+pub(crate) const SANDBOX_NETWORK_MODES: &[&str] = &["none", "full", "unknown"];
+
+pub(crate) const SANDBOX_MODE_CHANGE_SOURCES: &[&str] =
+    &["hotkey", "settings", "approval", "unknown"];
+
+pub(crate) const TOOL_APPROVAL_KINDS: &[&str] = &[
+    "file-edit",
+    "bash-command",
+    "risky-bash-command",
+    "opaque-python",
+    "unknown",
+];
+
+pub(crate) const TOOL_APPROVAL_DECISIONS: &[&str] = &[
+    "allow-once",
+    "allow-session-edits",
+    "allow-session-prefix",
+    "switch-to-yolo",
+    "deny",
+    "aborted",
+    "unknown",
+];
+
+/// `sandbox_kernel_started`: the kernel sandbox boundary booted. Primitives only:
+/// the effective mode/backend/network vocabulary slugs and the env-scrub flag;
+/// never extra roots, paths, or any content.
+const SANDBOX_KERNEL_STARTED: EventRule = EventRule {
+    name: "sandbox_kernel_started",
+    since: 2,
+    properties: &[
+        ("mode", required(enum_rule(SANDBOX_MODES, "unknown"))),
+        ("backend", required(enum_rule(SANDBOX_BACKENDS, "unknown"))),
+        (
+            "network",
+            required(enum_rule(SANDBOX_NETWORK_MODES, "unknown")),
+        ),
+        ("scrub_env", required(boolean())),
+    ],
+};
+
+/// `sandbox_mode_changed`: the user or session changed the sandbox posture.
+/// Primitives only: mode, network, and source vocabulary slugs; never paths or commands.
+const SANDBOX_MODE_CHANGED: EventRule = EventRule {
+    name: "sandbox_mode_changed",
+    since: 2,
+    properties: &[
+        ("mode", required(enum_rule(SANDBOX_MODES, "unknown"))),
+        (
+            "network",
+            required(enum_rule(SANDBOX_NETWORK_MODES, "unknown")),
+        ),
+        (
+            "source",
+            required(enum_rule(SANDBOX_MODE_CHANGE_SOURCES, "unknown")),
+        ),
+    ],
+};
+
+/// `tool_approval_resolved`: an interactive tool approval prompt settled.
+/// Primitives only: action kind, decision slug, and risky flag; never code, commands, or paths.
+const TOOL_APPROVAL_RESOLVED: EventRule = EventRule {
+    name: "tool_approval_resolved",
+    since: 2,
+    properties: &[
+        ("kind", required(enum_rule(TOOL_APPROVAL_KINDS, "unknown"))),
+        (
+            "decision",
+            required(enum_rule(TOOL_APPROVAL_DECISIONS, "unknown")),
+        ),
+        ("risky", required(boolean())),
+    ],
+};
+
 /// Every catalogued event, flattened.
 #[must_use]
 pub fn catalog() -> Vec<&'static EventRule> {
     let mut all: Vec<&'static EventRule> = vec![
         &HARNESS_REFINEMENTS_CHANGED,
         &WEB_SEARCH_PROVIDER_CHANGED,
+        &SANDBOX_KERNEL_STARTED,
+        &SANDBOX_MODE_CHANGED,
+        &TOOL_APPROVAL_RESOLVED,
         &AGENT_STARTED,
         &AGENT_RUN_COMPLETED,
         &AGENT_SESSION_ENDED,
@@ -1513,5 +1599,89 @@ mod tests {
         properties.set("execution_mode", json!("interactive"));
         let _ = sanitize("startup", &mut properties);
         assert!(properties.get("phase_timings").is_some());
+    }
+
+    #[test]
+    fn sandbox_kernel_started_is_catalogued_primitives_only() {
+        let rule = lookup("sandbox_kernel_started").expect("catalogued");
+        let names: Vec<&str> = rule.properties.iter().map(|(key, _)| *key).collect();
+        assert_eq!(names, vec!["mode", "backend", "network", "scrub_env"]);
+
+        let mut properties = Properties::new();
+        properties.set("mode", json!("read-only"));
+        properties.set("backend", json!("seatbelt"));
+        properties.set("network", json!("full"));
+        properties.set("scrub_env", json!(true));
+        properties.set("path", json!("/secret/outside")); // not catalogued: dropped
+        properties.set("extra_roots", json!("/tmp/extra")); // not catalogued: dropped
+        let adjusted = sanitize("sandbox_kernel_started", &mut properties);
+        assert_eq!(properties.get("mode"), Some(&json!("read-only")));
+        assert_eq!(properties.get("backend"), Some(&json!("seatbelt")));
+        assert_eq!(properties.get("network"), Some(&json!("full")));
+        assert_eq!(properties.get("scrub_env"), Some(&json!(true)));
+        assert!(properties.get("path").is_none(), "path key dropped");
+        assert!(
+            properties.get("extra_roots").is_none(),
+            "extra_roots key dropped"
+        );
+        assert_eq!(adjusted, 2);
+    }
+
+    #[test]
+    fn sandbox_kernel_started_normalizes_out_of_vocabulary_values() {
+        let mut properties = Properties::new();
+        properties.set("mode", json!("bogus"));
+        properties.set("backend", json!("bpf"));
+        properties.set("network", json!("yes"));
+        properties.set("scrub_env", json!("true"));
+        sanitize("sandbox_kernel_started", &mut properties);
+        assert_eq!(properties.get("mode"), Some(&json!("unknown")));
+        assert_eq!(properties.get("backend"), Some(&json!("unknown")));
+        assert_eq!(properties.get("network"), Some(&json!("unknown")));
+        assert_eq!(properties.get("scrub_env"), None, "non-boolean dropped");
+    }
+
+    #[test]
+    fn sandbox_mode_changed_and_tool_approval_resolved_are_primitives_only() {
+        let mode_rule = lookup("sandbox_mode_changed").expect("catalogued");
+        let mode_keys: Vec<&str> = mode_rule.properties.iter().map(|(key, _)| *key).collect();
+        assert_eq!(mode_keys, vec!["mode", "network", "source"]);
+
+        let mut props = Properties::new();
+        props.set("mode", json!("workspace-write"));
+        props.set("network", json!("none"));
+        props.set("source", json!("hotkey"));
+        props.set("path", json!("/secret"));
+        let adjusted = sanitize("sandbox_mode_changed", &mut props);
+        assert_eq!(props.get("mode"), Some(&json!("workspace-write")));
+        assert_eq!(props.get("network"), Some(&json!("none")));
+        assert_eq!(props.get("source"), Some(&json!("hotkey")));
+        assert!(props.get("path").is_none());
+        assert_eq!(adjusted, 1);
+
+        let approval_rule = lookup("tool_approval_resolved").expect("catalogued");
+        let approval_keys: Vec<&str> = approval_rule
+            .properties
+            .iter()
+            .map(|(key, _)| *key)
+            .collect();
+        assert_eq!(approval_keys, vec!["kind", "decision", "risky"]);
+
+        let mut approval_props = Properties::new();
+        approval_props.set("kind", json!("risky-bash-command"));
+        approval_props.set("decision", json!("deny"));
+        approval_props.set("risky", json!(true));
+        approval_props.set("command", json!("rm -rf /"));
+        approval_props.set("code", json!("os.remove('x')"));
+        let adjusted = sanitize("tool_approval_resolved", &mut approval_props);
+        assert_eq!(
+            approval_props.get("kind"),
+            Some(&json!("risky-bash-command"))
+        );
+        assert_eq!(approval_props.get("decision"), Some(&json!("deny")));
+        assert_eq!(approval_props.get("risky"), Some(&json!(true)));
+        assert!(approval_props.get("command").is_none());
+        assert!(approval_props.get("code").is_none());
+        assert_eq!(adjusted, 2);
     }
 }

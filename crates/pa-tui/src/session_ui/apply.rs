@@ -278,6 +278,8 @@ impl SessionUi {
                     view.working = None;
                     view.retry = None;
                     view.compaction = None;
+                    view.close_overlay_if(|o| matches!(o, crate::view::Overlay::ApprovalPanel(_)));
+                    self.pending_approvals.clear();
                     // The closed session cannot run again: its remembered
                     // settle owes the dead surface nothing.
                     self.settled = None;
@@ -434,6 +436,21 @@ impl SessionUi {
             TurnUpdate::ServiceTierChanged { tier } => {
                 self.service_tier = Some(tier);
                 view.chrome.service_tier.clone_from(&self.service_tier);
+                self.dirty = true;
+            }
+            TurnUpdate::SandboxModeChanged { mode } => {
+                self.sandbox_mode = Some(mode);
+                view.chrome.sandbox_mode = Some(mode);
+                self.dirty = true;
+            }
+            TurnUpdate::ToolApprovalRequested(request) => {
+                if !matches!(view.overlay, Some(crate::view::Overlay::ApprovalPanel(_))) {
+                    view.overlay = Some(crate::view::Overlay::ApprovalPanel(
+                        crate::approval_panel::ApprovalPanel::new(request),
+                    ));
+                } else {
+                    self.pending_approvals.push_back(request);
+                }
                 self.dirty = true;
             }
             TurnUpdate::CustomRow(entry) => {

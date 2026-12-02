@@ -953,6 +953,8 @@ pub(crate) async fn build_headless_engine_with(
         pa_core::session_engine::engine::SessionEngineConfig {
             cell_wake: None,
             on_background_cell: None,
+            approval_gate: None,
+            on_switch_to_yolo: None,
             on_late_sent_agent_message,
             cron_store: None,
             semantic_edges,

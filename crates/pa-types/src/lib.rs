@@ -14,6 +14,7 @@ pub mod inbox_notice;
 pub mod incident;
 pub mod memory_release;
 pub mod platform;
+pub mod sandbox;
 pub mod session;
 pub mod skill_blocks;
 pub mod slash_commands;

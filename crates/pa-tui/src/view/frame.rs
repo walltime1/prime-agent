@@ -133,6 +133,10 @@ impl AgentView {
                 dock.extend(panel.render(&self.theme, width, kb));
                 Some(dock)
             }
+            Some(Overlay::ApprovalPanel(panel)) => {
+                dock.extend(panel.render(&self.theme, width, kb));
+                Some(dock)
+            }
             Some(Overlay::ProviderAuth(selector)) => {
                 dock.extend(selector.render(&self.theme, width, kb));
                 Some(dock)

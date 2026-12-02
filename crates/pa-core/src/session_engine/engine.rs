@@ -130,6 +130,21 @@ pub struct SessionEngineConfig {
     /// request ids on the wire).
     pub semantic_edges: Option<super::semantic_edges::SemanticEdgeIdentity>,
     pub on_late_sent_agent_message: Option<crate::tools::ipython::LateSentAgentMessageHandler>,
+    /// Optional interactive approval gate for `python_repl` cells; `None` creates a
+    /// headless gate (no emitter, never blocks).
+    pub approval_gate: Option<Arc<crate::sandbox::approval::SessionApprovalGate>>,
+    /// Invoked when the user chooses `SwitchToYolo` on an interactive approval prompt.
+    pub on_switch_to_yolo: Option<crate::tools::ipython::OnSwitchToYolo>,
+}
+
+struct SandboxResolveContext {
+    settings: Option<crate::settings::types::SandboxSettings>,
+    cwd: PathBuf,
+    shell_path: Option<PathBuf>,
+    python_skills: Vec<crate::kernel::bootstrap::KernelPythonSkill>,
+    session_artifact_dir: Option<PathBuf>,
+    global_harness_dir: PathBuf,
+    workspace_harness_dir: Option<PathBuf>,
 }
 
 pub struct SessionEngine {
@@ -171,6 +186,9 @@ pub struct SessionEngine {
     /// loops the graph and keeps a dropped session's kernel process alive
     /// until the process exits.
     pub(crate) provisioner: std::sync::Arc<crate::kernel::provisioner::IpythonKernelProvisioner>,
+    /// Per-session interactive approval gate for `python_repl` cells.
+    pub approval_gate: Arc<crate::sandbox::approval::SessionApprovalGate>,
+    sandbox_context: SandboxResolveContext,
 }
 
 /// Everything the session's system prompt is built from except the
@@ -353,6 +371,12 @@ pub async fn create_session(mut config: SessionEngineConfig) -> anyhow::Result<S
     // default cell time limit (default 60s, `0` disables).
     let python_cell_timeout_ms = settings.get_python_cell_timeout_ms();
     let web_search_provider = settings.get_web_search_provider();
+    // The sandbox inputs that must survive `settings` moving into the
+    // resource loader below.
+    let sandbox_settings = settings.settings().sandbox.clone();
+    let sandbox_mode = settings.get_sandbox_mode();
+    let sandbox_network = settings.get_sandbox_network();
+
     let (mcp_skill_overrides, generic_mcp_servers, built_manager) =
         mcp_gating(&settings, config.agent_dir.clone()).await?;
     let mcp_manager = config
@@ -550,6 +574,37 @@ pub async fn create_session(mut config: SessionEngineConfig) -> anyhow::Result<S
     let model_visible_skills =
         super::runtime_wiring::model_visible_skills(resources.skills.clone(), &handlers);
     let python_skills = super::runtime_wiring::kernel_python_skills(&model_visible_skills);
+    let global_harness_dir = crate::refinement::get_global_harness_state_dir(&config.agent_dir);
+    let workspace_harness_dir: Option<PathBuf> = None;
+    // A requested boundary that cannot be built fails session creation,
+    // never runs the kernel unbounded.
+    let sandbox = super::runtime_wiring::resolve_sandbox(
+        sandbox_mode,
+        sandbox_settings.as_ref(),
+        &cwd,
+        kernel_shell_path.as_ref(),
+        &python_skills,
+        session_artifact_dir.as_deref(),
+        &global_harness_dir,
+        workspace_harness_dir.as_deref(),
+    )?;
+    let sandbox_context = SandboxResolveContext {
+        settings: sandbox_settings,
+        cwd: cwd.clone(),
+        shell_path: kernel_shell_path.clone(),
+        python_skills: python_skills.clone(),
+        session_artifact_dir: session_artifact_dir.clone(),
+        global_harness_dir: global_harness_dir.clone(),
+        workspace_harness_dir: workspace_harness_dir.clone(),
+    };
+    let approval_gate = config.approval_gate.take().unwrap_or_else(|| {
+        Arc::new(crate::sandbox::approval::SessionApprovalGate::new(
+            sandbox_mode,
+            sandbox_network,
+            None,
+        ))
+    });
+
     // `rlm.skills.*` resolves the passive cluster index in the prompt inventory; a JIT read
     // counts as a skill use (`skill_use_count`) when the session reports telemetry.
     let on_skill_read: super::skills_host::SkillReadHook = if config.telemetry.is_some() {
@@ -594,6 +649,8 @@ pub async fn create_session(mut config: SessionEngineConfig) -> anyhow::Result<S
         session_id.clone(),
         handlers,
         python_skills.clone(),
+        sandbox,
+        sandbox_started_callback(config.telemetry.as_ref()),
         cwd.clone(),
         &config.agent_dir,
         kernel_shell_path,
@@ -618,6 +675,9 @@ pub async fn create_session(mut config: SessionEngineConfig) -> anyhow::Result<S
             super::runtime_wiring::ipython_tool_options(
                 provisioner.clone(),
                 config.on_late_sent_agent_message.clone(),
+                Some(Arc::clone(&approval_gate)),
+                cwd.clone(),
+                config.on_switch_to_yolo.clone(),
             ),
         );
         tools.push(Arc::new(
@@ -1076,6 +1136,8 @@ pub async fn create_session(mut config: SessionEngineConfig) -> anyhow::Result<S
         factory_host,
         rlm_progress_notes: Arc::clone(&wiring.rlm.notes),
         provisioner,
+        approval_gate,
+        sandbox_context,
     })
 }
 
@@ -1093,6 +1155,57 @@ impl SessionEngine {
         };
         let (system_prompt, _) = self.system_prompt_inputs.build(&model_info);
         self.session.agent().set_system_prompt(system_prompt).await;
+    }
+
+    /// Update the live sandbox posture for this session: resolves the new OS sandbox
+    /// policy, updates [`SessionEngine::approval_gate`], and lazily recycles the kernel
+    /// with a snapshot flush so the next cell boots under the new boundary.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the new sandbox policy cannot be resolved for the workspace
+    /// or platform (leaving the existing gate and kernel untouched).
+    pub async fn update_sandbox(
+        &self,
+        mode: pa_types::sandbox::SandboxMode,
+        network: Option<pa_types::sandbox::SandboxNetworkMode>,
+    ) -> anyhow::Result<(
+        pa_types::sandbox::SandboxMode,
+        pa_types::sandbox::SandboxNetworkMode,
+    )> {
+        let (_, current_network) = self.approval_gate.state();
+        let effective_network = network.unwrap_or(current_network);
+        let mut settings = self.sandbox_context.settings.clone().unwrap_or_default();
+        settings.mode = Some(mode);
+        settings.network = Some(effective_network);
+        let policy = super::runtime_wiring::resolve_sandbox(
+            mode,
+            Some(&settings),
+            &self.sandbox_context.cwd,
+            self.sandbox_context.shell_path.as_ref(),
+            &self.sandbox_context.python_skills,
+            self.sandbox_context.session_artifact_dir.as_deref(),
+            &self.sandbox_context.global_harness_dir,
+            self.sandbox_context.workspace_harness_dir.as_deref(),
+        )?;
+        let updated = self.approval_gate.set_mode(mode, Some(effective_network));
+        self.provisioner.update_sandbox(policy).await;
+        Ok(updated)
+    }
+
+    /// Update the kernel provisioner's OS sandbox policy directly and lazily recycle.
+    pub async fn update_sandbox_policy(&self, policy: Option<crate::sandbox::SandboxPolicy>) {
+        self.provisioner.update_sandbox(policy).await;
+    }
+}
+
+impl SessionEngine {
+    fn rebind_model_facts_inner(&self, model: &pa_types::ai::Model) {
+        let model_info = super::turn_boundary::ModelInfo {
+            id: model.id.clone(),
+            provider: model.provider.clone(),
+            input: model.input.clone(),
+        };
         super::turn_boundary::TurnBoundaryRequests::rebind_model_facts(
             &self.turn_boundary,
             model_info,
@@ -1303,3 +1416,18 @@ mod append_system_tests;
 
 #[cfg(test)]
 mod billed_row_tests;
+
+/// The sandbox-started telemetry seam: absent when telemetry is opted out,
+/// otherwise a callback that emits one primitive-property event per sandboxed
+/// kernel start. Synchronous, so the kernel boot path never waits on a sink.
+fn sandbox_started_callback(
+    wiring: Option<&crate::session_engine::telemetry::TelemetryWiring>,
+) -> Option<crate::kernel::shared::SandboxStartedCallback> {
+    let client = wiring?.client.clone();
+    Some(std::sync::Arc::new(
+        move |backend, policy: &crate::sandbox::SandboxPolicy| {
+            let event = crate::session_engine::telemetry::sandbox_started_event(backend, policy);
+            event.track(&client);
+        },
+    ))
+}

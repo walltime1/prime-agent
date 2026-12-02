@@ -133,6 +133,13 @@ pub struct IpythonKernelProvisionerOptions {
     pub session_id: Option<String>,
     pub host_handlers: HostRequestHandlers,
     pub python_skills: Vec<KernelPythonSkill>,
+    /// Announces that a sandboxed kernel is about to run. `None` (or a `None`
+    /// sandbox) emits nothing. Fire-and-forget: never awaited on the boot path.
+    pub on_sandbox_started: Option<crate::kernel::shared::SandboxStartedCallback>,
+    /// The session's OS sandbox. `None` runs the kernel unbounded. The policy
+    /// reaches the kernel manager, which wraps the interpreter at spawn, so
+    /// the kernel and every process it starts share one boundary.
+    pub sandbox: Option<crate::sandbox::SandboxPolicy>,
     /// Artifact directory of a persistent session; the revivable snapshot and
     /// the stderr log live there. `None` for ephemeral sessions.
     pub snapshot_dir: Option<PathBuf>,
@@ -201,6 +208,7 @@ struct ProvisionerInner {
     /// module): `dispose()` waits it so a worker exit never orphans the
     /// flushing kernel.
     pub(super) hibernating: Mutex<Option<tokio::sync::watch::Receiver<bool>>>,
+    sandbox: Mutex<Option<crate::sandbox::SandboxPolicy>>,
     /// Held across a boot notice's liveness check and callback, and by kill and
     /// dispose while they invalidate a generation: a notice is either suppressed
     /// or published before the invalidation. A callback must not re-enter kill.
@@ -246,6 +254,7 @@ impl IpythonKernelProvisioner {
         let (commands, inbox) = mpsc::unbounded_channel();
         let pending_detached_completions =
             Arc::new(crate::kernel::shared::PendingDetachedCompletions::default());
+        let initial_sandbox = options.sandbox.clone();
         Self {
             inner: Arc::new(ProvisionerInner {
                 cwd: cwd.into(),
@@ -260,6 +269,7 @@ impl IpythonKernelProvisioner {
                 in_flight: std::sync::atomic::AtomicUsize::new(0),
                 last_activity: Mutex::new(tokio::time::Instant::now()),
                 hibernating: Mutex::new(None),
+                sandbox: Mutex::new(initial_sandbox),
             }),
         }
     }
@@ -279,6 +289,15 @@ impl IpythonKernelProvisioner {
     #[must_use]
     pub fn manager(&self) -> Option<ReplKernelManager> {
         owner::lock(&self.inner.state).manager()
+    }
+
+    /// Update the OS sandbox policy and stop any running kernel so the next
+    /// `ensure()` boots under the new policy.
+    pub async fn update_sandbox(&self, policy: Option<crate::sandbox::SandboxPolicy>) {
+        *owner::lock(&self.inner.sandbox) = policy;
+        if self.manager().is_some() {
+            self.stop_kernel(None).await;
+        }
     }
 
     /// The default wait budget the kernel executor arms for user cells
@@ -703,6 +722,8 @@ async fn start_kernel_impl(
         session_id: options.session_id.clone(),
         host_handlers: options.host_handlers.clone(),
         python_skills: options.python_skills.clone(),
+        sandbox: owner::lock(&inner.sandbox).clone(),
+        on_sandbox_started: options.on_sandbox_started.clone(),
         on_background_work_settled: options.on_background_work_settled.clone(),
         pending_detached_completions: Some(Arc::clone(&inner.pending_detached_completions)),
         snapshot,
