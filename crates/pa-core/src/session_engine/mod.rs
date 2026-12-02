@@ -58,6 +58,7 @@ pub mod usage_store;
 
 mod admission;
 mod compaction_arms;
+mod time_context;
 mod wiring;
 
 use std::sync::Arc;

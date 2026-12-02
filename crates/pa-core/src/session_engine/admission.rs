@@ -61,6 +61,7 @@ impl AgentSession {
                 session_message_to_loop(&SessionAgentMessage::Custom(row.clone()))
             }),
         );
+        prompt_messages.extend(self.due_time_context_row().await);
         let custom_row = session_message_to_loop(&SessionAgentMessage::Custom(message.clone()))
             .ok_or_else(|| anyhow::anyhow!("injected custom message conversion failed"))?;
         // The dispatch-time routing fires for every dispatched turn; injected
@@ -288,15 +289,16 @@ impl AgentSession {
         // The turn's prompt messages: the deferred first-turn harness
         // digest rides first when one is due, streamed ahead of the user
         // prompt and carried on `agent_end`.
-        // The drained auxiliary rows (the first-turn digest and the queued
-        // next-turn rows) ride the turn's prompt AND the race fallback's
-        // queued batch: a lost run slot must not lose goal context or
-        // restore notices.
+        // The drained auxiliary rows (the first-turn digest, the queued
+        // next-turn rows, and the turn clock row) ride the turn's prompt AND
+        // the race fallback's queued batch: a lost run slot must not lose
+        // goal context or restore notices.
         let mut aux_rows: Vec<pa_agent::types::AgentMessage> = Vec::new();
         if let Some(digest_row) = self.pending_digest_prompt_row().await? {
             aux_rows.push(digest_row);
         }
         aux_rows.extend(self.take_next_turn_rows().await);
+        aux_rows.extend(self.due_time_context_row().await);
         let mut prompt_messages = aux_rows.clone();
         prompt_messages.push(user_prompt_message(&normalized, &images));
         // Each batched action contributes its user row after the
@@ -407,6 +409,17 @@ impl AgentSession {
             next.extend(own_rows);
         }
         self.pending_next_turn_rows = shared;
+    }
+
+    /// The turn clock row when one is due (see `time_context`), counted as
+    /// `time_context_count` on `agent session ended`.
+    async fn due_time_context_row(&self) -> Option<pa_agent::types::AgentMessage> {
+        let messages = self.agent.state().await.messages;
+        let row = super::time_context::due_time_context_row(&messages, super::now_millis())?;
+        if let Some(telemetry) = &self.skill_telemetry {
+            telemetry.note_time_context_injected();
+        }
+        Some(row)
     }
 
     /// Drain the queued next-turn rows in their stored form (the admission
