@@ -210,6 +210,34 @@ fn continue_recent_view_gates_on_onboarding_and_the_flag() {
 }
 
 #[test]
+fn a_fresh_home_opens_without_the_first_run_flow() {
+    let dir = tempfile::TempDir::new().expect("temp dir");
+    let options = RunOptions {
+        app_mode: crate::mode::AppMode::Interactive,
+        config: crate::mode::RuntimeConfig {
+            cwd: dir.path().to_path_buf(),
+            agent_dir: dir.path().join("agent"),
+            ..Default::default()
+        },
+        session: crate::mode::SessionOptions::default(),
+        messages: Vec::new(),
+        file_args: Vec::new(),
+        daemon_socket: None,
+        a2a: crate::args::A2aArgs::default(),
+        list_models: None,
+        initial_message: None,
+        initial_images: Vec::new(),
+        verbose: false,
+        offline: false,
+        agents_view_requested: false,
+        attach_agent: None,
+    };
+    let (task, stages) = onboarding_task(&options, None);
+    assert!(task.is_none() && stages.is_empty());
+}
+
+#[test]
+#[ignore = "the fork never mounts the first-run flow (FORK_SKIPS_FIRST_RUN)"]
 fn onboarding_gate_follows_settings_and_auth() {
     use crate::mode::{AppMode, RuntimeConfig};
 
@@ -357,6 +385,7 @@ fn settings_sink_completes_a_provisioned_home_without_touching_the_choice() {
 /// a completed flow never reports a second, aborted outcome. Telemetry is
 /// on for this test (the repo's `cargo test` env opts out).
 #[test]
+#[ignore = "telemetry delivery is stubbed out in this fork"]
 fn settings_sink_reports_an_aborted_flow_once() {
     crate::mode::tests::with_clean_telemetry_env(|| {
         tokio::runtime::Runtime::new()
@@ -944,6 +973,7 @@ impl pa_telemetry::TelemetrySink for GatedSink {
 /// analytics POST's network round-trip: the flush hand-off must
 /// complete while delivery still hangs, and the released drain must
 /// still deliver the tracked events.
+#[ignore = "telemetry delivery is stubbed out in this fork: spawn() returns inert(), so no delivery worker exists to block first paint; re-enable when delivery returns (AGENTS.md critical-path guard)"]
 #[test]
 fn the_startup_flush_never_blocks_the_first_frame() {
     tokio::runtime::Runtime::new()
