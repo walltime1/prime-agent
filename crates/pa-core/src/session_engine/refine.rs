@@ -245,7 +245,8 @@ pub fn session_refinement_history(entries: &[FileEntry]) -> Vec<RefinementResult
 /// their stores from the session's harness digest context.
 #[derive(Debug, Clone)]
 pub struct RefinementStores {
-    /// Global harness state directory (`<agent dir>/harness`).
+    /// Non-local harness state directory: the session's workspace store
+    /// (`<agent dir>/workspaces/<name>/harness`) when it has one, else `<agent dir>/harness`.
     pub global_dir: PathBuf,
     /// The session's own local harness state directory, when the session
     /// persists artifacts.
@@ -254,8 +255,12 @@ pub struct RefinementStores {
 
 impl From<&super::harness_digest::HarnessDigestContext> for RefinementStores {
     fn from(context: &super::harness_digest::HarnessDigestContext) -> Self {
+        // A workspace session's non-local refinements write to its workspace store.
         Self {
-            global_dir: context.global_dir.clone(),
+            global_dir: context
+                .workspace_dir
+                .clone()
+                .unwrap_or_else(|| context.global_dir.clone()),
             local_dir: context.local_dir.clone(),
         }
     }
