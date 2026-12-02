@@ -24,6 +24,7 @@ use crate::kernel::shared::{
 use crate::kernel::state_snapshot::RestoreResult;
 use crate::kernel::state_snapshot::{manifest_path_in, snapshot_path_in};
 
+mod hibernation;
 mod owner;
 
 /// Above core count because boots are IO-bound, capped so a fan-out can't
@@ -148,6 +149,15 @@ pub struct IpythonKernelProvisionerOptions {
     /// Publishes the per-boot result for the `kernel_bootstrap_*` counters.
     /// Telemetry only; kernel behavior never depends on it.
     pub on_bootstrap_result: Option<KernelBootstrapResultHandler>,
+    /// Idle time before the kernel hibernates, in seconds (`None`: the
+    /// default, 30 minutes; `Some(0)`: disabled). After this long with no
+    /// `ensure()`, no cell execution, no pending host request, and no live
+    /// background `bash()` handle, the kernel flushes its snapshot and exits;
+    /// the next `ensure()` boots a fresh kernel and restores that snapshot.
+    /// Only a session with a `snapshot_dir` hibernates, so an ephemeral
+    /// session never does. `PRIME_AGENT_KERNEL_IDLE_TTL_SECS` overrides it
+    /// (`0` disables).
+    pub idle_hibernate_secs: Option<u64>,
 }
 
 /// Why and how long one startup failed, published to every joined `ensure()`
@@ -178,6 +188,19 @@ struct ProvisionerInner {
     /// The owner's inbox until the first command spawns the owner task.
     inbox: Mutex<Option<mpsc::UnboundedReceiver<owner::Command>>>,
     dispose_signal: AbortSignal,
+    /// Namespace ops in flight through the provisioner: a kernel serving one
+    /// is not idle. Guarded by [`InFlight`]; the hibernation watcher treats a
+    /// nonzero count as use and restarts the idle TTL when it drains.
+    pub(super) in_flight: std::sync::atomic::AtomicUsize,
+    /// Last time a caller used the kernel (`ensure()` or a namespace op):
+    /// the idle TTL counts from here. Stamped on the provisioner side (the
+    /// owner serializes claims), so a caller handed the kernel is never
+    /// hibernated under it.
+    pub(super) last_activity: Mutex<tokio::time::Instant>,
+    /// Flush gate of the in-flight hibernation (see the [`hibernation`]
+    /// module): `dispose()` waits it so a worker exit never orphans the
+    /// flushing kernel.
+    pub(super) hibernating: Mutex<Option<tokio::sync::watch::Receiver<bool>>>,
     /// Held across a boot notice's liveness check and callback, and by kill and
     /// dispose while they invalidate a generation: a notice is either suppressed
     /// or published before the invalidation. A callback must not re-enter kill.
@@ -191,6 +214,31 @@ struct ProvisionerInner {
     /// note. Set when the owner reboots over a defunct manager; taken by the
     /// tool layer.
     restart_note_pending: std::sync::atomic::AtomicBool,
+}
+
+impl ProvisionerInner {
+    /// Mark one kernel use: restart the idle TTL and keep the kernel
+    /// resident for the duration of the returned guard.
+    fn enter(&self) -> InFlight<'_> {
+        self.in_flight
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        *self
+            .last_activity
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = tokio::time::Instant::now();
+        InFlight(self)
+    }
+}
+
+/// One in-flight kernel use; see [`ProvisionerInner::enter`].
+struct InFlight<'a>(&'a ProvisionerInner);
+
+impl Drop for InFlight<'_> {
+    fn drop(&mut self) {
+        self.0
+            .in_flight
+            .fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+    }
 }
 
 impl IpythonKernelProvisioner {
@@ -209,6 +257,9 @@ impl IpythonKernelProvisioner {
                 notices: Mutex::new(()),
                 pending_detached_completions,
                 restart_note_pending: std::sync::atomic::AtomicBool::new(false),
+                in_flight: std::sync::atomic::AtomicUsize::new(0),
+                last_activity: Mutex::new(tokio::time::Instant::now()),
+                hibernating: Mutex::new(None),
             }),
         }
     }
@@ -324,6 +375,27 @@ impl IpythonKernelProvisioner {
                 return Err(anyhow!("Python execution aborted"));
             }
         }
+        // Stamped before the owner orders this `ensure()`: the hibernation
+        // watcher claims only an idle kernel, so a caller past this point is
+        // never hibernated under.
+        *self
+            .inner
+            .last_activity
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = tokio::time::Instant::now();
+        // Joining an in-flight hibernation is starting this kernel: its flush
+        // is part of the boot, so a handler sees the restart stages a plain
+        // stop-revive would report instead of landing silently on a new kernel.
+        if let (Some(progress), Some(_)) = (
+            &on_progress,
+            self.inner
+                .hibernating
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .as_ref(),
+        ) {
+            progress(hibernation::REVIVE_MESSAGE);
+        }
         let (joined, stage) = oneshot::channel();
         let (reply, settled) = oneshot::channel();
         self.send(owner::Command::Ensure {
@@ -360,6 +432,7 @@ impl IpythonKernelProvisioner {
     /// Remove live variables above the snapshot's per-variable size limit.
     pub async fn prune_oversized_variables(&self) -> Option<Vec<String>> {
         let manager = self.manager()?;
+        let _busy = self.inner.enter();
         manager
             .prune_oversized_variables()
             .await
@@ -370,6 +443,7 @@ impl IpythonKernelProvisioner {
     /// failed or no kernel is running.
     pub async fn list_namespace_names(&self, signal: Option<AbortSignal>) -> Option<Vec<String>> {
         let manager = self.manager()?;
+        let _busy = self.inner.enter();
         manager.list_namespace_names(signal).await
     }
 
@@ -403,6 +477,19 @@ impl IpythonKernelProvisioner {
             done,
         });
         let _ = disposed.await;
+        // An in-flight hibernation owns its kernel until the flush settles:
+        // `dispose()` returns only after it (a worker exit must never orphan
+        // the flushing kernel). A watcher that has not claimed yet sees the
+        // disposed state and stands down.
+        let hibernating = self
+            .inner
+            .hibernating
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
+        if let Some(mut flushed) = hibernating {
+            let _ = flushed.wait_for(|done| *done).await;
+        }
     }
 
     /// Kill the owned kernel without a final snapshot (busy-kernel restart).
@@ -547,6 +634,12 @@ async fn start_kernel(
             },
         });
     }
+    // One watcher per published kernel (not per `ensure()` joiner): this runs
+    // once per boot generation. The watcher sleeps the idle TTL before its
+    // first claim check, so spawning just before the owner parks is safe.
+    if let Ok(manager) = &result {
+        hibernation::watch_idle_kernel(inner, manager);
+    }
     result
 }
 
@@ -652,6 +745,7 @@ async fn start_kernel_impl(
             .shutdown(KernelShutdownOptions {
                 snapshot: snapshot_policy,
                 drain_host_requests: true,
+                only_when_idle: false,
             })
             .await;
         // The drained stderr tail is the only extra evidence a failed boot
@@ -711,6 +805,7 @@ async fn start_kernel_impl(
                 .shutdown(KernelShutdownOptions {
                     snapshot: snapshot_policy,
                     drain_host_requests: true,
+                    only_when_idle: false,
                 })
                 .await;
             return Err(anyhow!("Kernel provisioner disposed during startup"));
@@ -753,6 +848,7 @@ async fn start_kernel_impl(
                 .shutdown(KernelShutdownOptions {
                     snapshot: snapshot_policy,
                     drain_host_requests: true,
+                    only_when_idle: false,
                 })
                 .await;
             // An aborted bootstrap with a live dispose signal is the bound
@@ -776,6 +872,7 @@ async fn start_kernel_impl(
                 .shutdown(KernelShutdownOptions {
                     snapshot: snapshot_policy,
                     drain_host_requests: true,
+                    only_when_idle: false,
                 })
                 .await;
             return Err(error);

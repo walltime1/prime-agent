@@ -589,6 +589,7 @@ fn boot_settled(
         Slot::Booting(boot) if boot.generation == generation => match result {
             Ok((manager, _)) => {
                 s.slot = Slot::Live(manager.clone());
+                super::hibernation::watch_idle_kernel(inner, &manager);
                 deliver(inner, s, boot, &Ok(manager));
             }
             Err(failure) => deliver(inner, s, boot, &Err(failure)),
@@ -614,6 +615,7 @@ fn boot_settled(
                         .shutdown(KernelShutdownOptions {
                             snapshot,
                             drain_host_requests: true,
+                            only_when_idle: false,
                         })
                         .await;
                     let _ = commands.send(Command::BootTornDown {
@@ -724,6 +726,7 @@ fn spawn_shutdown(
             .shutdown(KernelShutdownOptions {
                 snapshot,
                 drain_host_requests: true,
+                only_when_idle: false,
             })
             .await;
         let _ = commands.send(Command::GateDone { gate });
@@ -754,6 +757,7 @@ fn finish_disposes(s: &mut OwnerState) {
                     .shutdown(KernelShutdownOptions {
                         snapshot,
                         drain_host_requests: true,
+                        only_when_idle: false,
                     })
                     .await;
             }

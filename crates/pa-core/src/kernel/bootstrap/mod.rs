@@ -365,6 +365,7 @@ async fn ensure_kernel_venv(
         // for the whole build, and a failed build leaves the live venv as it
         // was.
         let candidate = venv::venv_candidate_path(&venv);
+        let uv = ensure_uv(project)?;
         rebuild_kernel_venv(
             &venv,
             &candidate,
@@ -374,7 +375,10 @@ async fn ensure_kernel_venv(
                 &runtime_identity,
                 python_skills,
                 options,
-                project,
+                &UvCommand {
+                    executable: &uv,
+                    project,
+                },
             ),
         )
         .await?;
