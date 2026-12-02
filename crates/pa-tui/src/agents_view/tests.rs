@@ -28,6 +28,7 @@ mod saved_pages;
 mod search_selection;
 mod selection_churn;
 mod shell_enter;
+mod stars;
 
 /// One idle row under test plus a holder row that keeps the selection, with the given title
 /// and one model id. The cost/age stay fixed so the expected rows are exact.

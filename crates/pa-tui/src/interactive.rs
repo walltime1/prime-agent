@@ -279,9 +279,10 @@ pub trait InteractionTelemetry: Send + Sync {
         &self,
         outcome: &'static str,
     ) -> Pin<Box<dyn Future<Output = ()> + Send + '_>>;
-    /// An agents-view action ran. Actions include `program_shown`, `renamed`, and
-    /// `content_search` (ctrl+g switched the search to message text). Only adoption counts are
-    /// recorded.
+    /// An agents-view action ran (`tui agents action`). Actions include `program_shown`, `renamed`,
+    /// `content_search` (ctrl+g switched the search to message text), `starred` (ctrl+p starred a
+    /// session), and `starred_filter` (ctrl+s listed only starred sessions). Only adoption counts
+    /// are recorded.
     fn agents_view_action(
         &self,
         action: &'static str,

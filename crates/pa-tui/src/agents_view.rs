@@ -53,6 +53,7 @@ pub(crate) use delete::{execute_delete_action, DeleteAction};
 use delete::{spawn_delete_dispatch, PendingDelete};
 
 mod rename;
+mod stars;
 use rename::{spawn_rename_dispatch, Rename};
 
 mod reply;
@@ -180,7 +181,8 @@ pub struct AgentsViewOutcome {
     pub status_message: Option<String>,
     /// The panel the opened session mounts (an activity line's or a persistent shell row's open).
     pub panel: Option<SessionPanel>,
-    /// The view actions this run performed (`program_shown`, `renamed`): the composition root
+    /// The view actions this run performed (`program_shown`, `renamed`, `starred`,
+    /// `starred_filter`): the composition root
     /// emits the `tui agents action` adoption events at the run's end.
     pub actions: Vec<&'static str>,
     pub incident_notice_state: crate::incident_notices::IncidentNoticeState,
@@ -380,6 +382,10 @@ struct AgentsViewMode {
     query: String,
     /// The full-text mode of the search field and its daemon scan state.
     content_search: content_search::ContentSearch,
+    /// The starred sessions (`app.agents.star`).
+    stars: stars::Stars,
+    /// The `app.agents.starred` filter: list only the starred sessions.
+    starred_only: bool,
     /// The status line: rendered at the bottom hint row in its tone, expired by the
     /// loop's deadline arm, sticky lines cleared by the next key.
     status: Option<Status>,
@@ -482,7 +488,8 @@ struct AgentsViewMode {
     /// The left press a release may fire: the pressed row and whether it turned into a drag —
     /// a dragged release never opens.
     pressed_click: Option<PressedMouseClick>,
-    /// The view actions this run performed (`program_shown`, `renamed`), reported on the outcome
+    /// The view actions this run performed (`program_shown`, `renamed`, `starred`,
+    /// `starred_filter`), reported on the outcome
     /// for the composition root's adoption events.
     actions: Vec<&'static str>,
     /// The daemon's heartbeat catalog (the dock's source, TS
@@ -533,6 +540,24 @@ impl AgentsViewMode {
             // and the timer, exactly like any later line.
             status => (status.as_deref().map(Status::transient), None),
         };
+        // Unit tests keep the stars in memory, so a test key press never writes the
+        // developer's store. An unreadable store is never overwritten: the in-memory
+        // fallback has no file to save to.
+        let stars_file = pa_types::platform::agent_dir()
+            .filter(|_| !cfg!(test))
+            .map(|dir| dir.join(stars::STARS_FILE));
+        let (stars, status) = match stars_file.map(stars::Stars::load) {
+            None => (stars::Stars::default(), status),
+            Some(Ok(stars)) => (stars, status),
+            Some(Err(error)) => (
+                stars::Stars::default(),
+                status.or_else(|| {
+                    Some(Status::transient(&format!(
+                        "Starred sessions unavailable: {error}"
+                    )))
+                }),
+            ),
+        };
         let pending_ancestors =
             (!options.expanded_ancestors.is_empty()).then(|| options.expanded_ancestors.clone());
         let selected_identity = options.selected_row_identity.clone();
@@ -573,6 +598,8 @@ impl AgentsViewMode {
             scope_root: None,
             scope_active: false,
             scope_dropped: false,
+            stars,
+            starred_only: false,
             expanded_parents: std::collections::HashSet::default(),
             program_shown_parents: std::collections::HashSet::default(),
             pending_ancestors,
@@ -1325,7 +1352,10 @@ async fn run_agents_view_surface(
         }
         // OSC 7501 program status: the picker waits on the user's choice.
         if matches!(renderer, Renderer::Terminal { .. }) {
-            crate::program_status::report(crate::program_status::Status::Idle);
+            crate::program_status::report(
+                crate::program_status::Status::Idle,
+                "Choosing a session",
+            );
         }
         // A failed saved-catalog fetch re-arms on the next query change or deferred shell open
         // (a key, a paste, or a click): one honest retry behind a terminal failure.
