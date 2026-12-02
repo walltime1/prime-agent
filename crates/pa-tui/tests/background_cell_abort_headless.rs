@@ -178,7 +178,7 @@ fn options(socket: PathBuf) -> InteractiveOptions {
         session: SessionSelection::New,
         initial_message: None,
         show_images: true,
-        mermaid_mode: Default::default(),
+        mermaid_mode: pa_tui::markdown::MermaidMode::default(),
         fullscreen_mouse: true,
         theme: "prime".to_string(),
         code_block_indent: "  ".to_string(),

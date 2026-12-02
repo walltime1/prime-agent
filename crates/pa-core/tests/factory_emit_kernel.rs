@@ -207,7 +207,7 @@ async fn a_child_fixes_a_rejected_emit_in_the_same_turn() {
         queued_goal_context_purge: None,
         approval_gate: None,
         on_switch_to_yolo: None,
-        workspace_selection: Default::default(),
+        workspace_selection: pa_core::session_engine::engine::WorkspaceSelection::default(),
     })
     .await
     .expect("create_session");
@@ -359,7 +359,7 @@ async fn a_daemon_worker_child_emits_from_its_conversation_log_path() {
         queued_goal_context_purge: None,
         approval_gate: None,
         on_switch_to_yolo: None,
-        workspace_selection: Default::default(),
+        workspace_selection: pa_core::session_engine::engine::WorkspaceSelection::default(),
     })
     .await
     .expect("create_session");

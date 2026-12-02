@@ -603,7 +603,7 @@ impl AgentsViewMode {
             }
             return;
         }
-        if key == "ctrl+f" || key == "alt+w" {
+        if key == "alt+w" {
             // all -> each workspace in the rows (global last) -> all.
             self.workspace_filter = match self.workspace_filter.as_deref() {
                 None => self.workspace_choices.first().cloned(),

@@ -549,7 +549,7 @@ async fn refinement_basis(
         )
     });
     let planning_state = match (requested_scope, shared_global) {
-        (HarnessScope::Global, None) => global_state.clone(),
+        (HarnessScope::Global, None) => global_state,
         (HarnessScope::Global, Some(mut shared)) => {
             for entries in shared.entries.values_mut() {
                 for entry in entries.values_mut() {
@@ -557,14 +557,12 @@ async fn refinement_basis(
                 }
             }
             shared.refinements.clear();
-            crate::refinement::layer_harness_states(shared, global_state.clone())
+            crate::refinement::layer_harness_states(shared, global_state)
         }
         (HarnessScope::Local, shared) => {
             let non_local = match shared {
-                Some(shared) => {
-                    crate::refinement::layer_harness_states(shared, global_state.clone())
-                }
-                None => global_state.clone(),
+                Some(shared) => crate::refinement::layer_harness_states(shared, global_state),
+                None => global_state,
             };
             let local_state = local_harness_dir
                 .as_deref()

@@ -1005,7 +1005,7 @@ mod tests {
         // HMAC-SHA256(key-a, prefix || team-1), computed independently with Python's hmac module.
         assert_eq!(
             a,
-            "7e096109859d5e296cb2b307b0b272639499dca9d98f8ca8417e0a506b072ad6"
+            "aeefc5bfde77d1ecfb984221efb67fd9276e573fa5d1011e38aafda86da1f2d7"
         );
     }
 

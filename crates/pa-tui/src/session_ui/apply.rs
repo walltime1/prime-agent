@@ -444,12 +444,12 @@ impl SessionUi {
                 self.dirty = true;
             }
             TurnUpdate::ToolApprovalRequested(request) => {
-                if !matches!(view.overlay, Some(crate::view::Overlay::ApprovalPanel(_))) {
+                if matches!(view.overlay, Some(crate::view::Overlay::ApprovalPanel(_))) {
+                    self.pending_approvals.push_back(request);
+                } else {
                     view.overlay = Some(crate::view::Overlay::ApprovalPanel(
                         crate::approval_panel::ApprovalPanel::new(request),
                     ));
-                } else {
-                    self.pending_approvals.push_back(request);
                 }
                 self.dirty = true;
             }

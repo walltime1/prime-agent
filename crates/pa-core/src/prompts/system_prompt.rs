@@ -575,9 +575,9 @@ mod tests {
                 .filter_map(|line| {
                     let trimmed = line.trim();
                     if let Some(rest) = trimmed.strip_prefix("<name>") {
-                        rest.strip_suffix("</name>").map(|s| s.to_string())
+                        rest.strip_suffix("</name>").map(str::to_string)
                     } else if trimmed.starts_with("- ") {
-                        trimmed.split(' ').nth(1).map(|s| s.to_string())
+                        trimmed.split(' ').nth(1).map(str::to_string)
                     } else {
                         None
                     }
