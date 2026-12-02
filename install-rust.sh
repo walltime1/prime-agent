@@ -1,14 +1,14 @@
 #!/bin/sh
-# install-rust.sh — one-command installer for the Rust build of Prime Agent.
+# install-rust.sh — one-command installer for the Rust build of Toloka.
 #
 # THE KEYWORD TAKEOVER: the Rust port installs under the product keyword
-# PRIME-AGENT — the launcher lands at ~/.local/bin/prime-agent, the payload
-# at ~/.local/share/prime-agent/, and users type `prime-agent`. The old
+# PRIME-AGENT — the launcher lands at ~/.local/bin/toloka, the payload
+# at ~/.local/share/toloka/, and users type `toloka`. The old
 # prime-agent-rust layout (a TS-safe side-by-side name) is migrated: the
 # share tree moves to the new name with a one-generation .old rollback, and
 # this script's own launcher replaces the prime-agent-rust one it wrote in
 # past installs. The FILENAME stays install-rust.sh deliberately: the
-# curl|sh URL and the update entry points (`prime-agent update`, the TUI
+# curl|sh URL and the update entry points (`toloka update`, the TUI
 # /update — both run this script with no arguments) already point at it, and
 # the filename is invisible to users; the command they type is what
 # changed.
@@ -26,9 +26,9 @@
 #      signal one that will not stop), but only AFTER the new payload and
 #      launcher are published — the retirement steps (daemon stops, npm
 #      uninstall) never leave the machine without a
-#      working prime-agent if the install aborts mid-way. The probed
+#      working toloka if the install aborts mid-way. The probed
 #      candidates: the TS daemon's default socket
-#      (${TMPDIR:-/tmp}/prime-agent-$(id -u)/daemon.sock),
+#      (${TMPDIR:-/tmp}/toloka-$(id -u)/daemon.sock),
 #      PRIME_AGENT_DAEMON_SOCKET when a profile exported it (the
 #      non-default socket the first field install had), and this
 #      product's own pinned rust socket. The daemon that answers a
@@ -72,19 +72,19 @@
 #   2. THE TS FILES ARE PRESERVED, NOT DELETED (the pi_agent_rust
 #      `legacy-pi` precedent: rollback stays possible). What the TS
 #      installer actually created, researched from its install.sh: a
-#      managed root at ${XDG_DATA_HOME:-~/.local/share}/prime-agent
+#      managed root at ${XDG_DATA_HOME:-~/.local/share}/toloka
 #      (marked by .managed = prime-agent-native-v1, holding releases/<v>/
-#      trees and its own bin/prime-agent symlink), a public
-#      ~/.local/bin/prime-agent symlink into it, an optional global npm
+#      trees and its own bin/toloka symlink), a public
+#      ~/.local/bin/toloka symlink into it, an optional global npm
 #      package, and an optional standalone node at
-#      ~/.local/share/prime-agent-node. The takeover:
+#      ~/.local/share/toloka-node. The takeover:
 #        - a TS managed root occupying THIS script's target
-#          ($PREFIX/share/prime-agent) moves to
-#          $PREFIX/share/prime-agent-legacy (kept verbatim; rollback =
+#          ($PREFIX/share/toloka) moves to
+#          $PREFIX/share/toloka-legacy (kept verbatim; rollback =
 #          rename back and re-link the public bin symlink);
-#        - the public ~/.local/bin/prime-agent is REPLACED by this
+#        - the public ~/.local/bin/toloka is REPLACED by this
 #          script's launcher (the keyword is ours now);
-#        - the TS npm package is uninstalled (exact package `prime-agent`
+#        - the TS npm package is uninstalled (exact package `toloka`
 #          only; the restore command is printed with the recorded version);
 #        - the standalone node dir is LEFT in place (it is a runtime, not
 #          the product binary/package — the user can remove it by hand).
@@ -104,7 +104,7 @@
 #      install time), a fresh install's FIRST session works out of the
 #      box, online or offline.
 #
-# THE SHARED STORE IS NEVER TOUCHED: ~/.prime/agent/ (sessions, leases,
+# THE SHARED STORE IS NEVER TOUCHED: ~/.toloka/agent/ (sessions, leases,
 # config) is read and written by BOTH products by design — the same
 # sessions appear in either — and this installer never creates, renames,
 # migrates, or deletes anything under it. guard_preserved() aborts the
@@ -120,8 +120,8 @@
 #   PRIME_AGENT_VERSION           pin an exact version instead of reading
 #                                  the channel pointer
 #   PRIME_AGENT_RUST_PREFIX       install prefix (default: ~/.local; the
-#                                  launcher lands at $PREFIX/bin/prime-agent,
-#                                  the payload at $PREFIX/share/prime-agent/)
+#                                  launcher lands at $PREFIX/bin/toloka,
+#                                  the payload at $PREFIX/share/toloka/)
 #   PRIME_AGENT_UV_BIN_DIR         uv install dir (default: ~/.local/bin)
 #
 # THE CHANNEL (the R2 form, the TS install.sh parity): the script reads
@@ -139,7 +139,7 @@
 # takeover steps as no-ops when there is nothing left to take over).
 # install-rust.sh --rollback republishes that kept generation, and
 # install-rust.sh --archive <path> publishes a local release archive
-# instead of a channel download (`prime-agent update --rollback` and
+# instead of a channel download (`toloka update --rollback` and
 # `--archive` run the copy of this script bundled into the binary).
 #
 # PREREQUISITES: curl + sh (+ the network for the download). The installer
@@ -168,33 +168,33 @@ die() { echo "install-rust.sh: $1" >&2; exit 1; }
 
 usage() {
   cat <<'USAGE'
-install-rust.sh — install the Rust build of Prime Agent under the prime-agent keyword.
+install-rust.sh — install the Rust build of Toloka under the toloka keyword.
 
-The launcher lands at $PRIME_AGENT_RUST_PREFIX/bin/prime-agent and the payload at
-$PRIME_AGENT_RUST_PREFIX/share/prime-agent/ (default prefix ~/.local). The installed
+The launcher lands at $PRIME_AGENT_RUST_PREFIX/bin/toloka and the payload at
+$PRIME_AGENT_RUST_PREFIX/share/toloka/ (default prefix ~/.local). The installed
 TypeScript product is taken over: its daemon is stopped with its own shutdown request,
-its native install is preserved under share/prime-agent-legacy, and its npm package is
-uninstalled (the restore command is printed). ~/.prime/agent (the shared session store)
+its native install is preserved under share/toloka-legacy, and its npm package is
+uninstalled (the restore command is printed). ~/.toloka/agent (the shared session store)
 is never touched. Both the default and --update install the channel's current version.
 
 Needs curl + sh (+ the network): the installer bootstraps its own Python via
 uv — no system python3 required. It also pre-warms the Python kernel (uv +
-`prime-agent --prime-agent-bootstrap`); offline, that step degrades to a
+`toloka --prime-agent-bootstrap`); offline, that step degrades to a
 warning and the first session bootstraps the kernel itself — it needs the
 network once.
 
 Options:
   --update    accepted alias; identical to a plain run
-  --force     if a Prime Agent daemon (TypeScript or Rust) is still up after the
+  --force     if a Toloka daemon (TypeScript or Rust) is still up after the
               shutdown requests and the drain wait, send it SIGTERM, then SIGKILL.
               Never applies to the daemon this install runs under.
               (from a pipe: curl -fsSL <url>/install.sh | sh -s -- --force)
   --verbose   the detail also goes to stdout, not just fd 3 (no animation)
   --rollback  restore the previous version the last install kept
-              (share/prime-agent.old.*); the replaced version is kept in
+              (share/toloka.old.*); the replaced version is kept in
               its place, so a second --rollback undoes the first
   --archive <path>
-              install a local prime-agent-<version>-<platform>.tar.gz
+              install a local toloka-<version>-<platform>.tar.gz
               release archive instead of downloading from the channel
 Output:
   stderr      the title, one line per step, warnings with the command that
@@ -227,7 +227,7 @@ USAGE
 
 # --- arguments ---------------------------------------------------------------
 # No positional arguments. --update is an accepted alias identical to the
-# default run (the update entry points, `prime-agent update` and the TUI
+# default run (the update entry points, `toloka update` and the TUI
 # /update, run this script with no arguments) because the flow is idempotent
 # by construction. --verbose folds the fd-3 progress detail onto stdout
 # (PRIME_AGENT_RUST_VERBOSE=1 does the same).
@@ -256,7 +256,7 @@ elif [ -x /c/Windows/System32/tasklist.exe ]; then
 fi
 # THE HANDOFF PARENT WAIT: the Windows update command spawns THIS script
 # and exits precisely so its own payload image stops locking
-# <prefix>/share/prime-agent for the publish below — but a fast child
+# <prefix>/share/toloka for the publish below — but a fast child
 # could reach that rename while the parent still lives. The handoff sets
 # the parent's pid here; the payload touch happens many steps below, and
 # this bounded wait (the parent is normally gone in milliseconds) makes
@@ -269,7 +269,7 @@ if [ -n "${PRIME_AGENT_INSTALLER_PARENT_PID:-}" ] && [ -n "$TASKLIST" ]; then
           /FI "PID eq ${PRIME_AGENT_INSTALLER_PARENT_PID}" 2>/dev/null \
         | grep -qw "${PRIME_AGENT_INSTALLER_PARENT_PID}"; do
     parent_waits=$((parent_waits + 1))
-    [ "$parent_waits" -gt 300 ] && die "the prime-agent process that started this installer (pid ${PRIME_AGENT_INSTALLER_PARENT_PID}) is still running after 30s; the payload it holds cannot be replaced while it lives — stop that process and re-run"
+    [ "$parent_waits" -gt 300 ] && die "the toloka process that started this installer (pid ${PRIME_AGENT_INSTALLER_PARENT_PID}) is still running after 30s; the payload it holds cannot be replaced while it lives — stop that process and re-run"
     sleep 0.1 2>/dev/null || sleep 1
   done
 fi
@@ -510,7 +510,7 @@ BEGIN {
 # BANNER_AWK_END
 '
 
-dl="$(mktemp -d "${TMPDIR:-/tmp}/prime-agent-download.XXXXXX")"
+dl="$(mktemp -d "${TMPDIR:-/tmp}/toloka-download.XXXXXX")"
 # The renderer's inputs: the active step (label, detail, the file being
 # downloaded, its size), the finished lines, the title's version text, and
 # the stop flag. Warnings wait in ui_notes and print in full once the
@@ -590,7 +590,7 @@ title() {
   if [ -n "$ui_pid" ]; then
     printf '%s\n' "$1" > "$ui_brand"
   else
-    printf ' %sInstalling PRIME Agent%s  %s%s%s\n\n' "$C_BOLD" "$C_RESET" "$C_DIM" "$1" "$C_RESET" >&2
+    printf ' %sInstalling Toloka%s  %s%s%s\n\n' "$C_BOLD" "$C_RESET" "$C_DIM" "$1" "$C_RESET" >&2
   fi
 }
 # step_start <label>: the step is running (the spinner row on a terminal;
@@ -700,7 +700,7 @@ publish_window_restore() {
     if mv "${publish_parked}" "${share_dir}" 2>/dev/null; then
       publish_parked=""
     else
-      echo "warning: could not restore the previous prime-agent payload from ${publish_parked}; restore it with: mv '${publish_parked}' '${share_dir}'" >&2
+      echo "warning: could not restore the previous toloka payload from ${publish_parked}; restore it with: mv '${publish_parked}' '${share_dir}'" >&2
     fi
   fi
 }
@@ -805,12 +805,12 @@ under Git Bash/MSYS2/Cygwin — uname MINGW*_NT*/MSYS_NT*/CYGWIN_NT* — or
 through install.ps1 in PowerShell)"
     ;;
 esac
-# The staged binary name: the MSVC build ships prime-agent.exe; the
+# The staged binary name: the MSVC build ships toloka.exe; the
 # extraction check, the launcher, and the manifest row all name it.
 if [ "$WINDOWS" = "yes" ]; then
-  BINARY_NAME="prime-agent.exe"
+  BINARY_NAME="toloka.exe"
 else
-  BINARY_NAME="prime-agent"
+  BINARY_NAME="toloka"
 fi
 
 # --- glibc floor (Linux) ------------------------------------------------------
@@ -916,7 +916,7 @@ case "$VERSION" in
     ;;
 esac
 step_clear
-say "installing prime-agent ${VERSION} from the ${CHANNEL} channel (${CHANNEL_PLATFORM})"
+say "installing toloka ${VERSION} from the ${CHANNEL} channel (${CHANNEL_PLATFORM})"
 title "${VERSION} (${CHANNEL})"
 elif [ "$MODE" = archive ]; then
 # --- --archive: a local release archive ------------------------------------------
@@ -924,7 +924,7 @@ elif [ "$MODE" = archive ]; then
 # comes from the name. The channel download and its checksum checks are
 # skipped: the operator named the payload (the tarball must still contain an
 # executable payload binary, checked at extraction). On Windows a drive-letter
-# path (the C:\... form `prime-agent update --archive` passes) goes to the
+# path (the C:\... form `toloka update --archive` passes) goes to the
 # POSIX form first: the name below splits on /, and tar reads C: as a host.
   if [ "$WINDOWS" = "yes" ] && command -v cygpath >/dev/null 2>&1; then
     archive_posix="$(cygpath -u "$ARCHIVE")" || die "could not resolve the archive path ${ARCHIVE}"
@@ -933,10 +933,10 @@ elif [ "$MODE" = archive ]; then
   [ -f "$ARCHIVE" ] || die "the release archive ${ARCHIVE} does not exist"
   archive_name="${ARCHIVE##*/}"
   case "$archive_name" in
-    prime-agent-?*-"${CHANNEL_PLATFORM}".tar.gz) ;;
-    *) die "${archive_name} is not a ${CHANNEL_PLATFORM} release archive (expected prime-agent-<version>-${CHANNEL_PLATFORM}.tar.gz)" ;;
+    toloka-?*-"${CHANNEL_PLATFORM}".tar.gz) ;;
+    *) die "${archive_name} is not a ${CHANNEL_PLATFORM} release archive (expected toloka-<version>-${CHANNEL_PLATFORM}.tar.gz)" ;;
   esac
-  VERSION="${archive_name#prime-agent-}"
+  VERSION="${archive_name#toloka-}"
   VERSION="${VERSION%-"${CHANNEL_PLATFORM}".tar.gz}"
   # A leading v is the pin's accepted spelling too (`--rollback`'s marker
   # versions carry none; the exact payload match below compares the bare
@@ -946,7 +946,7 @@ elif [ "$MODE" = archive ]; then
     *[!0-9A-Za-z.-]*) die "invalid version in the archive name ${archive_name}: ${VERSION}" ;;
   esac
   asset="$ARCHIVE"
-  say "installing prime-agent ${VERSION} from the local archive ${ARCHIVE}"
+  say "installing toloka ${VERSION} from the local archive ${ARCHIVE}"
   title "${VERSION} (local archive)"
   step_ok "Using the local archive" "$(tilde "$ARCHIVE")"
 fi
@@ -963,7 +963,7 @@ fi
 # prefix — so the store guard still runs before the FIRST PREFIX-DERIVED
 # write, which is the invariant that matters. THE STORE-ALIAS FALLBACK:
 # ~/.local/bin can still resolve INSIDE the shared session store (the
-# alias shape: a user symlinked ~/.local into ~/.prime/agent), which
+# alias shape: a user symlinked ~/.local into ~/.toloka/agent), which
 # would put the astral installer's write under the store before the
 # guard runs — so when the default target resolves there, uv goes to
 # THIS install's prefix bin dir instead (the payload-adjacent fallback)
@@ -1001,7 +1001,7 @@ physical_path() {
     printf '%s/%s' "$(physical_path "$phys_parent")" "$phys_base"
   fi
 }
-uv_store_root="$(physical_path "${HOME}/.prime/agent")"
+uv_store_root="$(physical_path "${HOME}/.toloka/agent")"
 uv_default_root="$(physical_path "${HOME}/.local")"
 # The store-alias detection runs FIRST so the discovery guards below can
 # read it in every branch (a uv found INSIDE the shared store must never
@@ -1256,7 +1256,7 @@ python3 required), or install python3 yourself and re-run"
 fi
 
 # --- the preserve invariant: guard the shared store ---------------------------
-# ~/.prime/agent is shared by both products BY DESIGN (sessions, leases,
+# ~/.toloka/agent is shared by both products BY DESIGN (sessions, leases,
 # config). No step of this installer may write, rename, or delete under it.
 # guard_preserved aborts when a target path resolves under the store —
 # the realistic trigger is a mis-set PRIME_AGENT_RUST_PREFIX.
@@ -1268,9 +1268,9 @@ fi
 # which would make every later MSYS-form comparison miss; the sh-native
 # physical_path() keeps the guard's spellings consistent end to end.
 if [ "$WINDOWS" = "yes" ]; then
-  PRESERVED_STORE="$(physical_path "${HOME}/.prime/agent")"
+  PRESERVED_STORE="$(physical_path "${HOME}/.toloka/agent")"
 else
-  PRESERVED_STORE="$("$UVPY" -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "${HOME}/.prime/agent")"
+  PRESERVED_STORE="$("$UVPY" -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "${HOME}/.toloka/agent")"
 fi
 guard_preserved() {
   for guarded_path in "$@"; do
@@ -1362,11 +1362,11 @@ for install_root in "${PREFIX}/share" "${PREFIX}/bin"; do
   fi
 done
 
-share_dir="${PREFIX}/share/prime-agent"
+share_dir="${PREFIX}/share/toloka"
 bin_dir="${PREFIX}/bin"
-launcher="${bin_dir}/prime-agent"
+launcher="${bin_dir}/toloka"
 old_layout_dir="${PREFIX}/share/prime-agent-rust"
-legacy_dir="${PREFIX}/share/prime-agent-legacy"
+legacy_dir="${PREFIX}/share/toloka-legacy"
 lock_link="${PREFIX}/share/.prime-agent-install.lock"
 legacy_lock="${PREFIX}/share/.prime-agent-rust-install.lock"
 generations_record="${PREFIX}/share/.prime-agent-install-generations"
@@ -1399,7 +1399,7 @@ if [ "$MODE" = rollback ]; then
   if [ -f "$generations_record" ]; then
     while IFS= read -r recorded; do
       case "$recorded" in
-        "${PREFIX}/share/prime-agent.old."*) ;;
+        "${PREFIX}/share/toloka.old."*) ;;
         *) continue ;;
       esac
       [ -d "$recorded" ] && [ -x "${recorded}/${BINARY_NAME}" ] || continue
@@ -1415,7 +1415,7 @@ if [ "$MODE" = rollback ]; then
     done < "$generations_record"
   fi
   # The Windows-native installer's slot: install.ps1 keeps ITS replaced
-  # payload at the un-suffixed `prime-agent.old` and never writes the
+  # payload at the un-suffixed `toloka.old` and never writes the
   # generations record (its own one-generation bookkeeping; its recovery
   # is a printed manual Move-Item), so a ps1-updated machine has no
   # recorded entry — but the CLI still sees an installer-owned payload,
@@ -1432,7 +1432,7 @@ if [ "$MODE" = rollback ]; then
   # name — the record's entries are exactly the slots this script wrote
   # and swept, so it stays authoritative whenever it answers. The slot
   # serves the machines the record never covered.
-  ps1_slot="${PREFIX}/share/prime-agent.old"
+  ps1_slot="${PREFIX}/share/toloka.old"
   if [ -z "$rollback_from" ] \
      && [ -d "$ps1_slot" ] && [ -x "${ps1_slot}/${BINARY_NAME}" ] \
      && case "$(marker_text "${ps1_slot}/.prime-agent-install" \
@@ -1463,7 +1463,7 @@ if [ "$MODE" = rollback ]; then
   marker="$(marker_text "${rollback_from}/.prime-agent-install")"
   CHANNEL="$(printf '%s\n' "$marker" | sed -n '1s/^install-rust.sh channel //p')"
   VERSION="$(printf '%s\n' "$marker" | sed -n '2s/^version //p')"
-  say "rolling back to prime-agent ${VERSION} (${rollback_from})"
+  say "rolling back to toloka ${VERSION} (${rollback_from})"
   title "${VERSION} (rollback)"
   step_ok "Found the previous version" "${VERSION}"
 fi
@@ -1483,7 +1483,7 @@ if [ "$MODE" = channel ]; then
 # (the probe-py pattern: macOS ships bash 3.2 as /bin/sh, and its
 # POSIX-mode parser cannot close a $( ) that spans a heredoc body).
 if [ "$VERSION_PINNED" = "yes" ]; then
-  asset_name="prime-agent-${VERSION}-${CHANNEL_PLATFORM}.tar.gz"
+  asset_name="toloka-${VERSION}-${CHANNEL_PLATFORM}.tar.gz"
   manifest_sha=""
 else
 manifest_attempt=1
@@ -1499,7 +1499,7 @@ manifest_version = manifest.get("version", "")
 if manifest_version.lstrip("v") != version.lstrip("v"):
     sys.exit(f"manifest version {manifest_version} != channel version {version}")
 rows = manifest.get("binaries_v2") or manifest.get("binaries") or []
-expected = f"prime-agent-{version.lstrip('v')}-{platform}.tar.gz"
+expected = f"toloka-{version.lstrip('v')}-{platform}.tar.gz"
 for row in rows:
     if row.get("platform") != platform:
         continue
@@ -1520,7 +1520,7 @@ ROW_PY
            sleep 1
            VERSION="$(read_channel_version)"
            [ -n "$VERSION" ] || die "could not resolve the latest ${CHANNEL} version from ${BASE_URL}/${CHANNEL}"
-           say "installing prime-agent ${VERSION} from the ${CHANNEL} channel (${CHANNEL_PLATFORM})"
+           say "installing toloka ${VERSION} from the ${CHANNEL} channel (${CHANNEL_PLATFORM})"
            continue
          fi
          die "the ${CHANNEL} channel manifest is not usable: ${BASE_URL}/${CHANNEL_MANIFEST} (${manifest_err})"; }
@@ -1591,7 +1591,7 @@ fi
 # even the forced request is the daemon's own shutdown request over its
 # socket. With --force, a daemon still up after the full drain wait
 # gets SIGTERM, then SIGKILL, sent to the supervisor pid its hello names,
-# and only after that pid's command line proves it is a Prime Agent
+# and only after that pid's command line proves it is a Toloka
 # daemon (a stale or fake responder never gets another process killed). An
 # unreadable session count never skips the stop (the ladder runs with
 # the count unknown).
@@ -1627,7 +1627,7 @@ ts_stop_found_any=""
 ts_stop_refused=""
 ts_stop_rust_stopped=""
 windows_stop_summary=""
-ts_socket="${TMPDIR:-/tmp}/prime-agent-$(id -u)/daemon.sock"
+ts_socket="${TMPDIR:-/tmp}/toloka-$(id -u)/daemon.sock"
 rust_socket="${TMPDIR:-/tmp}/prime-agent-rust-$(id -u)/daemon.sock"
 # The launcher pins /tmp when the TMPDIR path exceeds the non-Linux
 # 103-byte sun_path limit (pa-daemon socket_dir() owns the rule); the
@@ -2056,9 +2056,9 @@ if stopped_within(drain_confirm_timeout_s()):
 
 # --force only: signal the supervisor pid the daemon's own hello named.
 # The pid is re-read from a fresh hello on the same socket, and it is
-# signalled only when its command line is a Prime Agent daemon (the Rust
-# and TS shapes are both `<...prime-agent...> --mode daemon`, the npm
-# build runs `node <...prime-agent...> --mode daemon`): a stale or fake
+# signalled only when its command line is a Toloka daemon (the Rust
+# and TS shapes are both `<...toloka...> --mode daemon`, the npm
+# build runs `node <...toloka...> --mode daemon`): a stale or fake
 # responder advertising some other pid never gets that process killed.
 # Only the supervisor is signalled. Both products start each worker in
 # its own process group, and a signal that lands mid-shutdown is a forced
@@ -2075,7 +2075,7 @@ def command_line(pid):
     except OSError:
         pass
     # Python 3.3+ spelling (the installer may run a system python3); any
-    # failure means "not a Prime Agent daemon", never a crash.
+    # failure means "not a Toloka daemon", never a crash.
     try:
         import subprocess
         out = subprocess.check_output(["ps", "-p", str(pid), "-o", "command="],
@@ -2086,7 +2086,7 @@ def command_line(pid):
     return out.split()
 
 def is_prime_agent_daemon(args):
-    named = any("prime-agent" in arg for arg in args[:2])
+    named = any("toloka" in arg for arg in args[:2])
     daemon_mode = "--mode=daemon" in args or any(
         args[i] == "--mode" and args[i + 1] == "daemon" for i in range(len(args) - 1))
     return named and daemon_mode
@@ -2098,7 +2098,7 @@ def is_prime_agent_daemon(args):
 #                on a fresh connection;
 #   undelivered  no signal was sent: os.kill refused (e.g. permission);
 #   no-pid       no signal was sent: the hello named no usable pid;
-#   not-daemon   no signal was sent: the named pid is not a Prime Agent daemon;
+#   not-daemon   no signal was sent: the named pid is not a Toloka daemon;
 #   failed       SIGTERM and SIGKILL were sent and the daemon stayed up.
 def kill_supervisor():
     try:
@@ -2118,7 +2118,7 @@ def kill_supervisor():
         progress("the daemon names no usable pid; not signalled")
         return "no-pid"
     if not is_prime_agent_daemon(command_line(pid)):
-        progress("pid %d is not a Prime Agent daemon; not signalled" % pid)
+        progress("pid %d is not a Toloka daemon; not signalled" % pid)
         return "not-daemon"
     signalled = False
     for sig, wait_s, name in ((signal.SIGTERM, FORCE_TERM_WAIT_S, "SIGTERM"),
@@ -2265,15 +2265,15 @@ stop_daemon_candidate() {
       note "! A different daemon took ${socket_path} mid-stop (${daemon_name} was"
       note "  identified there); nothing was stopped and the newcomer was never"
       note "  commanded. Stop it with:"
-      todo "prime-agent shutdown --force"
-      ts_stop_summary="${ts_stop_summary}daemon: WARNING replaced on ${socket_path} (the classified ${daemon_name} was swapped mid-stop; the replacement was never commanded; stop it by hand: prime-agent shutdown --force)
+      todo "toloka shutdown --force"
+      ts_stop_summary="${ts_stop_summary}daemon: WARNING replaced on ${socket_path} (the classified ${daemon_name} was swapped mid-stop; the replacement was never commanded; stop it by hand: toloka shutdown --force)
 "
       ;;
     ts:stop-failed:*|rust:stop-failed:*|ts:kill-*:*|rust:kill-*:*)
       ts_stop_found_any="yes"
       case "$verdict" in
         *:kill-failed:*) stop_failed_reason="--force sent SIGTERM and SIGKILL and it stayed up" ;;
-        *:kill-not-daemon:*) stop_failed_reason="--force sent no signal: the pid it names is not a Prime Agent daemon" ;;
+        *:kill-not-daemon:*) stop_failed_reason="--force sent no signal: the pid it names is not a Toloka daemon" ;;
         *:kill-no-pid:*) stop_failed_reason="--force sent no signal: its hello names no usable pid" ;;
         *:kill-undelivered:*) stop_failed_reason="--force could not deliver a signal to its pid" ;;
         *:kill-*) stop_failed_reason="--force sent no signal: it could not re-identify the daemon on its socket" ;;
@@ -2286,14 +2286,14 @@ stop_daemon_candidate() {
       case "$verdict" in
         *:kill-*)
           note "  Stop it with this, or kill the process on ${socket_path}:"
-          manual_stop="stop it by hand: prime-agent shutdown --force, or kill the process listening on ${socket_path}"
+          manual_stop="stop it by hand: toloka shutdown --force, or kill the process listening on ${socket_path}"
           ;;
         *)
           note "  Re-run the installer with --force to kill it, or stop it with:"
-          manual_stop="re-run the installer with --force to kill it, or stop it by hand: prime-agent shutdown --force"
+          manual_stop="re-run the installer with --force to kill it, or stop it by hand: toloka shutdown --force"
           ;;
       esac
-      todo "prime-agent shutdown --force"
+      todo "toloka shutdown --force"
       ts_stop_summary="${ts_stop_summary}daemon: WARNING still running on ${socket_path} (${daemon_name}, ${sessions_label}; the graceful and forced requests did not bring it down; ${stop_failed_reason}; ${manual_stop})
 "
       ;;
@@ -2302,16 +2302,16 @@ stop_daemon_candidate() {
       ts_stop_found_any="yes"
       note "! An unknown daemon is listening on ${socket_path} (schema ${schema_id});"
       note "  nothing was stopped. Stop it with:"
-      todo "prime-agent shutdown --force"
-      ts_stop_summary="${ts_stop_summary}daemon: WARNING unrecognized on ${socket_path} (schema ${schema_id}; left running; stop it by hand: prime-agent shutdown --force)
+      todo "toloka shutdown --force"
+      ts_stop_summary="${ts_stop_summary}daemon: WARNING unrecognized on ${socket_path} (schema ${schema_id}; left running; stop it by hand: toloka shutdown --force)
 "
       ;;
     no-hello|no-schema)
       ts_stop_found_any="yes"
       note "! Something is listening on ${socket_path} but did not greet as a"
       note "  daemon; nothing was stopped. Stop it with:"
-      todo "prime-agent shutdown --force"
-      ts_stop_summary="${ts_stop_summary}daemon: WARNING unidentified on ${socket_path} (no daemon hello; left running; stop it by hand: prime-agent shutdown --force)
+      todo "toloka shutdown --force"
+      ts_stop_summary="${ts_stop_summary}daemon: WARNING unidentified on ${socket_path} (no daemon hello; left running; stop it by hand: toloka shutdown --force)
 "
       ;;
     stale)
@@ -2321,8 +2321,8 @@ stop_daemon_candidate() {
       ts_stop_found_any="yes"
       note "! Could not check ${socket_path} for a running daemon; nothing was"
       note "  stopped. If one is running there, stop it with:"
-      todo "prime-agent shutdown --force"
-      ts_stop_summary="${ts_stop_summary}daemon: WARNING unprobed on ${socket_path} (nothing was stopped; stop it by hand: prime-agent shutdown --force)
+      todo "toloka shutdown --force"
+      ts_stop_summary="${ts_stop_summary}daemon: WARNING unprobed on ${socket_path} (nothing was stopped; stop it by hand: toloka shutdown --force)
 "
       ;;
     absent)
@@ -2338,7 +2338,7 @@ stop_daemon_candidate() {
 
 # --- the TypeScript takeover, step 2: the files -------------------------------
 # ts_managed_root: the directory the TS installer owns (its .managed marker).
-ts_managed_root="${XDG_DATA_HOME:-${HOME}/.local/share}/prime-agent"
+ts_managed_root="${XDG_DATA_HOME:-${HOME}/.local/share}/toloka"
 ts_managed() {
   [ -f "$1/.managed" ] && [ "$(cat "$1/.managed" 2>/dev/null)" = "prime-agent-native-v1" ]
 }
@@ -2348,7 +2348,7 @@ ts_managed() {
 # move AND the leftover sweep use the same rule, so a tree one path refuses
 # is never deleted by the other.
 ts_owned_old_layout() {
-  [ -x "$1/prime-agent" ] \
+  [ -x "$1/toloka" ] \
     && [ -d "$1/prime-agent-runtime" ] \
     && ! ts_managed "$1"
 }
@@ -2373,7 +2373,7 @@ fi
 # instead. The old tree is renamed ASIDE first and removed only after the
 # new stage is in place, so the live tree is never rm'd while the launcher
 # still points into it. The renamed-aside tree is KEPT as a one-generation
-# rollback (prime-agent.old.<pid>); the next successful install sweeps it.
+# rollback (toloka.old.<pid>); the next successful install sweeps it.
 # A rollback publishes the kept generation itself as the stage: it already
 # carries its payload and its marker.
 if [ -n "$rollback_from" ]; then
@@ -2381,7 +2381,7 @@ if [ -n "$rollback_from" ]; then
   stage="$rollback_from"
 else
 step_start "Installing"
-stage="$(mktemp -d "${PREFIX}/share/prime-agent.stage.XXXXXX")"
+stage="$(mktemp -d "${PREFIX}/share/toloka.stage.XXXXXX")"
 guard_preserved "$stage"
 # A bad tarball (a malformed --archive is the realistic one) leaves no
 # stage behind: the cleanup trap is not armed yet.
@@ -2534,7 +2534,7 @@ if [ "${PRIME_AGENT_ARCHIVE_CHECK:-}" = "1" ]; then
 fi
 # The ownership marker: the share tree this script publishes carries it, so
 # later installs recognize the tree as theirs BY MARKER, not by shape — an
-# unrelated directory that happens to contain a `prime-agent` entry is never
+# unrelated directory that happens to contain a `toloka` entry is never
 # adopted, moved aside, or swept (the refusal below sends it back to the
 # user instead).
 printf 'install-rust.sh channel %s\nversion %s\n' "$CHANNEL" "$VERSION" \
@@ -2583,9 +2583,9 @@ if [ "$WINDOWS" = "yes" ]; then
     if [ -n "$held_by" ] && [ -n "$TASKLIST" ] \
        && MSYS2_ARG_CONV_EXCL='*' "$TASKLIST" /FI "PID eq ${held_by}" /NH 2>/dev/null \
           | grep -qw "$held_by"; then
-      { [ -z "${rollback_from:-}" ] && rm -rf "$stage"; die "another prime-agent installer (Windows pid ${held_by}) is publishing to ${PREFIX}; retry when it finishes"; }
+      { [ -z "${rollback_from:-}" ] && rm -rf "$stage"; die "another toloka installer (Windows pid ${held_by}) is publishing to ${PREFIX}; retry when it finishes"; }
     fi
-    { [ -z "${rollback_from:-}" ] && rm -rf "$stage"; die "a publication lock (Windows pid ${held_by:-unknown}) is held at ${lock_dir}. If no prime-agent installer (install-rust.sh or install.ps1) is running, it is stale (a crashed install); remove it and retry:
+    { [ -z "${rollback_from:-}" ] && rm -rf "$stage"; die "a publication lock (Windows pid ${held_by:-unknown}) is held at ${lock_dir}. If no toloka installer (install-rust.sh or install.ps1) is running, it is stale (a crashed install); remove it and retry:
   rm -rf \"${lock_dir}\""; }
   done
   printf '%s\n' "$(cat "/proc/$$/winpid" 2>/dev/null || echo $$)" > "$lock_dir/pid"
@@ -2603,7 +2603,7 @@ fi
 # THE WINDOWS DAEMON STOP, after the lock, before the publish (a Windows
 # process holds its own binary open, so the old-tree rename-aside below
 # fails while a daemon runs). THE TRUSTED STOP: the previous payload's OWN
-# BINARY (the marked share tree's prime-agent.exe), never the launcher - an
+# BINARY (the marked share tree's toloka.exe), never the launcher - an
 # unowned regular file at ${launcher} is precisely the untrusted-execution
 # shape (the ownership check that later preserves it has not run yet), and
 # exec'ing it would hand a foreign command the installer's inherited
@@ -2617,7 +2617,7 @@ if [ "$WINDOWS" = "yes" ] \
   say "  process holds its binary open - the payload swap needs it down)"
   # THE SCRIPTED FORM: the CLI's bare `shutdown` prompts for confirmation
   # in an interactive terminal and REFUSES a non-interactive one ("Shutdown
-  # requires confirmation in an interactive terminal. Use prime-agent
+  # requires confirmation in an interactive terminal. Use toloka
   # shutdown --force") - the installer's context is the scripted one, so
   # --force is the documented non-interactive stop (the daemon's own forced
   # shutdown drains its workers with its internal budgets).
@@ -2625,9 +2625,9 @@ if [ "$WINDOWS" = "yes" ] \
     windows_stop_summary="daemon: stopped cleanly for this update (the forced shutdown request, the scripted non-interactive form)"
     say "the running daemon was shut down (the next invocation boots the new one)"
   else
-    windows_stop_summary="daemon: WARNING no shutdown answer (if a daemon is running, stop it by hand: prime-agent shutdown --force)"
+    windows_stop_summary="daemon: WARNING no shutdown answer (if a daemon is running, stop it by hand: toloka shutdown --force)"
     note "! No daemon answered the shutdown request. If one is running, stop it and re-run:"
-    todo "prime-agent shutdown --force"
+    todo "toloka shutdown --force"
   fi
 fi
 launcher_tmp=""
@@ -2681,30 +2681,30 @@ on_exit() {
   # The user's unowned command file goes home if the Rust launcher never
   # went live (the same restore discipline as the displaced TS tree): a
   # failed launcher write must not leave the machine without ANY
-  # prime-agent command.
+  # toloka command.
   if [ -n "$preserved_launcher" ]; then
     if mv "$preserved_launcher" "$launcher" 2>/dev/null; then
-      echo "note: the existing prime-agent command was restored to ${launcher} — the install did not complete" >&2
+      echo "note: the existing toloka command was restored to ${launcher} — the install did not complete" >&2
     fi
     preserved_launcher=""
   fi
   # The Windows .cmd twin's own preserve slot rides the same restore
   # discipline (a failed install returns the user's unowned command).
   if [ -n "${preserved_cmd_file:-}" ]; then
-    if mv "$preserved_cmd_file" "${bin_dir}/prime-agent.cmd" 2>/dev/null; then
-      echo "note: the existing prime-agent.cmd was restored to ${bin_dir}/prime-agent.cmd — the install did not complete" >&2
+    if mv "$preserved_cmd_file" "${bin_dir}/toloka.cmd" 2>/dev/null; then
+      echo "note: the existing toloka.cmd was restored to ${bin_dir}/toloka.cmd — the install did not complete" >&2
     fi
     preserved_cmd_file=""
   fi
   # THE FAILED-INSTALL DAEMON NOTE (the Windows stop-before-publish ruling):
   # a failed install has restored every FILE it displaced, but a daemon
   # stopped for the swap stays stopped — the sessions' state is on disk and
-  # the next prime-agent invocation boots the old payload's daemon again;
+  # the next toloka invocation boots the old payload's daemon again;
   # the note names that recovery so the summary never leaves the user
   # guessing (the bots' finding).
   if [ "$WINDOWS" = "yes" ] && [ -n "$windows_stop_summary" ] && [ "${windows_installed:-}" != "yes" ]; then
     echo "note: the daemon stopped for this failed install stays down until the next" >&2
-    echo "  prime-agent invocation boots it from the restored payload" >&2
+    echo "  toloka invocation boots it from the restored payload" >&2
   fi
   # A migrated old-layout tree goes home the same way: the pre-takeover
   # launcher (bin/prime-agent-rust) still points at the old name until this
@@ -2745,7 +2745,7 @@ fi
 # crash leftovers (prime-agent-rust.old.*, never stamped) are left in place —
 # harmless, and the user's to remove. A rollback's source generation is the
 # payload being published, never swept.
-for sweep_dir in "${PREFIX}"/share/prime-agent.old.* "${PREFIX}"/share/prime-agent-rust.old.*; do
+for sweep_dir in "${PREFIX}"/share/toloka.old.* "${PREFIX}"/share/prime-agent-rust.old.*; do
   [ -d "$sweep_dir" ] || continue
   [ "$sweep_dir" != "$rollback_from" ] || continue
   [ -f "${sweep_dir}/.prime-agent-install" ] || continue
@@ -2766,7 +2766,7 @@ done
 # in the legacy slot, `displaced_ts_root` names it: every failure from here
 # until the Rust launcher is live puts it BACK (restore_ts_root, wired into
 # the EXIT trap), so a half-finished install never leaves the machine with
-# no working prime-agent — the TS public symlink keeps resolving the whole
+# no working toloka — the TS public symlink keeps resolving the whole
 # time and the TS tree returns to its original path if this install dies.
 if [ -d "$share_dir" ] && ts_managed "$share_dir"; then
   preserved_to="$legacy_dir"
@@ -2783,7 +2783,7 @@ if [ -d "$share_dir" ] && ts_managed "$share_dir"; then
   # copy-pasteable line.
   rust_aside="$(fresh_slot "${share_dir}.rust-rollback")"
   ts_takeover_from="$preserved_to"
-  ts_takeover_undo="mv '${share_dir}' '${rust_aside}' && mv '${preserved_to}' '${share_dir}' && ln -snf '${share_dir}/bin/prime-agent' '${launcher}'"
+  ts_takeover_undo="mv '${share_dir}' '${rust_aside}' && mv '${preserved_to}' '${share_dir}' && ln -snf '${share_dir}/bin/toloka' '${launcher}'"
   say "  rollback: ${ts_takeover_undo}"
 fi
 
@@ -2804,7 +2804,7 @@ installer's managed root; move it aside and re-run"
   fi
 fi
 
-old="$(fresh_slot "${PREFIX}/share/prime-agent.old")"
+old="$(fresh_slot "${PREFIX}/share/toloka.old")"
 guard_preserved "$old"
 had_share_dir=0
 # Migration from the pre-takeover layout: an old share/prime-agent-rust tree
@@ -2881,12 +2881,12 @@ fi
 # rides ../share/ from wherever the prefix placed the binary), the
 # per-user socket suffix runs at launch, and a prefix containing shell
 # syntax can never end up reparsed inside this generated script.
-# The launcher REPLACES whatever occupied ~/.local/bin/prime-agent — on a
+# The launcher REPLACES whatever occupied ~/.local/bin/toloka — on a
 # TS machine that path was the TS installer's public symlink; the keyword
 # is the Rust port's now (the TS tree itself was preserved above). An
 # UNOWNED regular file at the path is not silently destroyed: it is moved
 # aside first, so nothing this script did not write is ever lost.
-# Old npm TUIs may have captured `node <prefix>/bin/prime-agent` before
+# Old npm TUIs may have captured `node <prefix>/bin/toloka` before
 # updating. Keep that npm-owned JS symlink executable by Node when npm and
 # Rust share a prefix. The bridge delegates directly to the native payload.
 preserve_npm_launcher=no
@@ -2898,23 +2898,23 @@ if [ "${PRIME_AGENT_PRESERVE_NPM_BRIDGE:-0}" = 1 ] \
 fi
 if [ "$preserve_npm_launcher" != yes ] && { [ -e "$launcher" ] || [ -L "$launcher" ]; }; then
   if [ -L "$launcher" ]; then
-    say "replacing the prime-agent command symlink (was: $(readlink "$launcher" 2>/dev/null || true));"
+    say "replacing the toloka command symlink (was: $(readlink "$launcher" 2>/dev/null || true));"
     say "  the keyword is the Rust port's now"
   elif [ -f "$launcher" ] && grep -q 'launcher written by install-rust.sh' "$launcher" 2>/dev/null; then
     :   # this installer's own previous launcher (a REGULAR file — the
     :   # marker grep never opens a special file): plain replace below
   else
-    preserved_cmd_path="$(fresh_slot "${bin_dir}/prime-agent.pre-takeover")"
+    preserved_cmd_path="$(fresh_slot "${bin_dir}/toloka.pre-takeover")"
     mv "$launcher" "$preserved_cmd_path" \
       || die "could not preserve the existing file at ${launcher}; resolve it and re-run"
     preserved_launcher="$preserved_cmd_path"
-    note "note: an unrelated prime-agent command existed at ${launcher};"
+    note "note: an unrelated toloka command existed at ${launcher};"
     note "  it was preserved at ${preserved_cmd_path}"
   fi
 fi
-launcher_tmp="$(mktemp "${bin_dir}/.prime-agent.XXXXXX")"
+launcher_tmp="$(mktemp "${bin_dir}/.toloka.XXXXXX")"
 if [ "$WINDOWS" = "yes" ]; then
-  # The Git Bash launcher: execs the payload's prime-agent.exe. NO daemon
+  # The Git Bash launcher: execs the payload's toloka.exe. NO daemon
   # socket pin — this product's Windows daemon endpoint is the fixed named
   # pipe (pa-daemon platform/paths), which is rust-only by construction:
   # the TypeScript product never shipped a Windows build, so the unix
@@ -2922,30 +2922,30 @@ if [ "$WINDOWS" = "yes" ]; then
   # TS daemon) has no TS daemon to avoid here.
   cat > "$launcher_tmp" <<'EOF'
 #!/bin/sh
-# prime-agent — launcher written by install-rust.sh.
-export PRIME_AGENT_CODING_AGENT_DIR="${PRIME_AGENT_CODING_AGENT_DIR:-$HOME/.prime/agent}"
-exec "$(dirname "$0")/../share/prime-agent/prime-agent.exe" "$@"
+# toloka — launcher written by install-rust.sh.
+export PRIME_AGENT_CODING_AGENT_DIR="${PRIME_AGENT_CODING_AGENT_DIR:-$HOME/.toloka/agent}"
+exec "$(dirname "$0")/../share/toloka/toloka.exe" "$@"
 EOF
 else
   cat > "$launcher_tmp" <<'EOF'
 #!/bin/sh
-# prime-agent — launcher written by install-rust.sh.
+# toloka — launcher written by install-rust.sh.
 # The session store is shared with the TypeScript product BY DESIGN: both
-# read and write the same $HOME/.prime/agent (sessions and their leases),
+# read and write the same $HOME/.toloka/agent (sessions and their leases),
 # so the same sessions appear in both products. The env keeps the TS
 # product's default while allowing the usual overrides.
-export PRIME_AGENT_CODING_AGENT_DIR="${PRIME_AGENT_CODING_AGENT_DIR:-$HOME/.prime/agent}"
+export PRIME_AGENT_CODING_AGENT_DIR="${PRIME_AGENT_CODING_AGENT_DIR:-$HOME/.toloka/agent}"
 # This daemon's OWN socket: the products share the store, NOT the daemon —
 # their daemon schema ids differ, so without this pin the Rust CLI would
 # treat the TypeScript daemon as stale and shut it down when idle. This
 # build honors the env (flag > env > default). The default is per-user
 # (the uid suffix) and rust-only: it never collides with the TypeScript
-# daemon's own ${TMPDIR}/prime-agent-$(id -u) socket, so after the
+# daemon's own ${TMPDIR}/toloka-$(id -u) socket, so after the
 # installer's clean TS-daemon stop the two daemons cannot fight again.
 # An npm migration restores the running TS daemon into its existing namespace.
 # The durable marker survives payload replacement and later curl updates.
 if [ -f "$(dirname "$0")/../share/.prime-agent-npm-bridge/legacy-daemon-socket" ]; then
-  export PRIME_AGENT_DAEMON_SOCKET="${PRIME_AGENT_DAEMON_SOCKET:-${TMPDIR:-${TMP:-${TEMP:-/tmp}}}/prime-agent-$(id -u)/daemon.sock}"
+  export PRIME_AGENT_DAEMON_SOCKET="${PRIME_AGENT_DAEMON_SOCKET:-${TMPDIR:-${TMP:-${TEMP:-/tmp}}}/toloka-$(id -u)/daemon.sock}"
 else
   if [ -z "${PRIME_AGENT_DAEMON_SOCKET:-}" ]; then
     # Same rule as pa-daemon socket_dir(): non-Linux sun_path caps a unix
@@ -2957,7 +2957,7 @@ else
     export PRIME_AGENT_DAEMON_SOCKET
   fi
 fi
-exec "$(dirname "$0")/../share/prime-agent/prime-agent" "$@"
+exec "$(dirname "$0")/../share/toloka/toloka" "$@"
 EOF
 fi
 chmod 0755 "$launcher_tmp"
@@ -2976,15 +2976,15 @@ if [ "${PRIME_AGENT_USE_LEGACY_DAEMON_SOCKET:-0}" = 1 ]; then
   printf 'legacy\n' > "${PREFIX}/share/.prime-agent-npm-bridge/legacy-daemon-socket"
 fi
 # The cmd/PowerShell launcher twin (Windows only): the same
-# ../share/prime-agent payload, resolved from the .cmd's own location, so
-# `prime-agent` answers from cmd.exe and PowerShell too (the sh launcher
+# ../share/toloka payload, resolved from the .cmd's own location, so
+# `toloka` answers from cmd.exe and PowerShell too (the sh launcher
 # above serves Git Bash). The same unowned-file discipline as the sh
 # launcher: a foreign .cmd is preserved aside, never destroyed.
 if [ "$WINDOWS" = "yes" ]; then
-  cmd_launcher="${bin_dir}/prime-agent.cmd"
+  cmd_launcher="${bin_dir}/toloka.cmd"
   if [ -f "$cmd_launcher" ] \
      && ! grep -q 'launcher written by install-rust.sh' "$cmd_launcher" 2>/dev/null; then
-    preserved_cmd_path="$(fresh_slot "${bin_dir}/prime-agent.cmd.pre-takeover")"
+    preserved_cmd_path="$(fresh_slot "${bin_dir}/toloka.cmd.pre-takeover")"
     mv "$cmd_launcher" "$preserved_cmd_path" \
       || die "could not preserve the existing file at ${cmd_launcher}; resolve it and re-run"
     preserved_cmd_file="$preserved_cmd_path"
@@ -2993,9 +2993,9 @@ if [ "$WINDOWS" = "yes" ]; then
   cmd_tmp="$(mktemp "${bin_dir}/.prime-agent-cmd.XXXXXX")"
   cat > "$cmd_tmp" <<'EOF'
 @echo off
-rem prime-agent - launcher written by install-rust.sh.
-if not defined PRIME_AGENT_CODING_AGENT_DIR set "PRIME_AGENT_CODING_AGENT_DIR=%USERPROFILE%\.prime\agent"
-"%~dp0..\share\prime-agent\prime-agent.exe" %*
+rem toloka - launcher written by install-rust.sh.
+if not defined PRIME_AGENT_CODING_AGENT_DIR set "PRIME_AGENT_CODING_AGENT_DIR=%USERPROFILE%\.toloka\agent"
+"%~dp0..\share\toloka\toloka.exe" %*
 EOF
   mv -f "$cmd_tmp" "$cmd_launcher"
   # The takeover stands for the .cmd twin too: the preserved aside slot is
@@ -3016,7 +3016,7 @@ migrated_old_layout=""
 old_launcher="${bin_dir}/prime-agent-rust"
 if [ -f "$old_launcher" ] && grep -q 'launcher written by install-rust.sh' "$old_launcher" 2>/dev/null; then
   rm -f "$old_launcher"
-  say "removed the old ${old_launcher} launcher (the keyword is prime-agent now)"
+  say "removed the old ${old_launcher} launcher (the keyword is toloka now)"
 fi
 if [ -n "$rollback_from" ]; then
   step_ok "Restored the previous version" "${VERSION}"
@@ -3028,7 +3028,7 @@ fi
 # The TS-side steps that RETIRE the old command — the always-stop daemon
 # pass and the npm uninstall — run only once this install has published its
 # payload and launcher: a failed install (a refused share dir, a live lock,
-# a failed swap) must never leave the machine without a working prime-agent.
+# a failed swap) must never leave the machine without a working toloka.
 # The TS native tree's move to the legacy name cannot be deferred (it
 # occupies this installer's publish path); it runs inside the lock with its
 # own restore-on-failure and printed rollback instead.
@@ -3081,8 +3081,8 @@ verify_stopped_socket() {
       rust_leftover="yes"
     fi
     note "! The daemon on $1 came back after it was stopped. Stop it with:"
-    todo "prime-agent shutdown --force"
-    ts_stop_summary="${ts_stop_summary}daemon: WARNING still running on $1 (it answered the post-stop verification — the earlier stop line for this socket is superseded; stop it by hand: prime-agent shutdown --force)
+    todo "toloka shutdown --force"
+    ts_stop_summary="${ts_stop_summary}daemon: WARNING still running on $1 (it answered the post-stop verification — the earlier stop line for this socket is superseded; stop it by hand: toloka shutdown --force)
 "
   fi
 }
@@ -3099,7 +3099,7 @@ if [ "$WINDOWS" != "yes" ]; then
 fi
 
 # The TS npm package: uninstalled (operator directive — the Rust port owns the
-# keyword), with the restore command printed. Exact package `prime-agent`
+# keyword), with the restore command printed. Exact package `toloka`
 # only; best-effort — an npm failure warns and moves on. Windows never had
 # a TS npm install (the TS product shipped darwin/linux only), so the whole
 # step is darwin/linux. The npm migration bridge remains the package manager's
@@ -3107,29 +3107,29 @@ fi
 # running launcher's files and break later package-manager updates.
 if [ "$WINDOWS" != "yes" ] && [ "${PRIME_AGENT_PRESERVE_NPM_BRIDGE:-0}" != 1 ] && command -v npm >/dev/null 2>&1; then
   npm_root="$(npm root -g 2>/dev/null || true)"
-  if [ -n "$npm_root" ] && [ -f "${npm_root}/prime-agent/package.json" ]; then
+  if [ -n "$npm_root" ] && [ -f "${npm_root}/toloka/package.json" ]; then
     ts_version="$("$UVPY" -c 'import json, sys
 try:
     package = json.load(open(sys.argv[1]))
-    if package.get("name") == "prime-agent" and package.get("primeAgentRustBridge") is not True:
+    if package.get("name") == "toloka" and package.get("primeAgentRustBridge") is not True:
         print(package.get("version", ""))
 except Exception:
-    print("")' "${npm_root}/prime-agent/package.json")"
+    print("")' "${npm_root}/toloka/package.json")"
     if [ -n "$ts_version" ]; then
       # npm unlinks its old bin entry even when our regular launcher has
       # replaced that symlink. Keep a sibling copy and publish it again after
       # uninstall (including a partial failure), without guessing npm's prefix.
-      launcher_tmp="$(mktemp "${bin_dir}/.prime-agent.XXXXXX")"
+      launcher_tmp="$(mktemp "${bin_dir}/.toloka.XXXXXX")"
       cp -p "$launcher" "$launcher_tmp"
       npm_launcher_backup="$launcher_tmp"
       launcher_tmp=""
       step_start "Removing the TypeScript npm package"
-      if npm uninstall -g prime-agent >/dev/null 2>&1; then
-        step_ok "Removed the TypeScript npm package" "restore: npm install -g prime-agent@${ts_version}"
+      if npm uninstall -g toloka >/dev/null 2>&1; then
+        step_ok "Removed the TypeScript npm package" "restore: npm install -g toloka@${ts_version}"
       else
         step_fail "Removing the TypeScript npm package"
         note "! The TypeScript npm command can shadow ${launcher} on PATH. Remove it:"
-        todo "npm uninstall -g prime-agent"
+        todo "npm uninstall -g toloka"
       fi
       mv -f "$npm_launcher_backup" "$launcher"
       npm_launcher_backup=""
@@ -3242,7 +3242,7 @@ fi
 if version_out="$("$install_probe_launcher" --version 2>&1)"; then
   say "installed: ${version_out}"
 else
-  die "The installed prime-agent --version check failed: ${version_out}"
+  die "The installed toloka --version check failed: ${version_out}"
 fi
 
 # --- the summary ---------------------------------------------------------------------
@@ -3254,16 +3254,16 @@ say "launcher:  ${launcher}"
 say "payload:   ${share_dir}"
 if [ -d "$old" ] && grep -qxF -- "$old" "$generations_record" 2>/dev/null; then
   say "rollback:  ${old} (the previous payload, one generation; swept on the next install)"
-  say "           restore it with: prime-agent update --rollback (the live"
+  say "           restore it with: toloka update --rollback (the live"
   say "            build must carry the update rollback; an older payload may not)"
 elif [ -d "$old" ]; then
   say "rollback:  ${old} (the migrated pre-takeover tree; kept — remove it by hand"
   say "            once you no longer need the rollback)"
 fi
 case "$MODE" in
-  rollback) say "source:    the kept previous version (prime-agent ${VERSION}, the ${CHANNEL} channel)" ;;
-  archive) say "source:    the local archive ${ARCHIVE} (prime-agent ${VERSION})" ;;
-  *) say "source:    the ${CHANNEL} channel at ${BASE_URL} (prime-agent ${VERSION})" ;;
+  rollback) say "source:    the kept previous version (toloka ${VERSION}, the ${CHANNEL} channel)" ;;
+  archive) say "source:    the local archive ${ARCHIVE} (toloka ${VERSION})" ;;
+  *) say "source:    the ${CHANNEL} channel at ${BASE_URL} (toloka ${VERSION})" ;;
 esac
 if [ "$WINDOWS" = "yes" ]; then
   # The Windows stop ran before the publish (a Windows process holds its
@@ -3288,11 +3288,11 @@ if [ "$ts_stop_rust_stopped" = "yes" ] && [ "$rust_leftover" != "yes" ]; then
   # for the update": the warning line says so, and this line stays silent
   # (the bots' finding — the summary must never claim both).
   say "  the previous Rust daemon was stopped for this update — the next"
-  say "  prime-agent invocation boots the new daemon"
+  say "  toloka invocation boots the new daemon"
 fi
 
 printf '\n' >&2
-printf ' %sDone.%s Run %sprime-agent%s to start.\n' "$C_BOLD" "$C_RESET" "$C_BOLD" "$C_RESET" >&2
+printf ' %sDone.%s Run %stoloka%s to start.\n' "$C_BOLD" "$C_RESET" "$C_BOLD" "$C_RESET" >&2
 dim "installed to $(tilde "$share_dir") · launcher $(tilde "$launcher")"
 if [ -n "$ts_takeover_from" ]; then
   dim "moved the TypeScript install to $(tilde "$ts_takeover_from") · undo:"

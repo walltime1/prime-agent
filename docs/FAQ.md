@@ -1,4 +1,4 @@
-# Prime Agent Fork — User FAQ
+# Toloka Fork — User FAQ
 
 A practical reference for how **Workspaces**, **Agent Blueprints**, **Sessions**, **Teams**, and the **SQLite World Model / Discovery Loop** work together.
 
@@ -10,19 +10,19 @@ A practical reference for how **Workspaces**, **Agent Blueprints**, **Sessions**
 
 | Concept | What it is | Where it lives | Lifespan |
 |---|---|---|---|
-| **Workspace** (`news`, `research`) | Shared **domain brain**: memories, prompt rules, subagent specs, factory machines, and `world_model.db` | `~/.prime/agent/workspaces/<name>/` | Permanent across sessions |
-| **Blueprint** (`trader`, `researcher`) | Reusable **launcher**: default `workspace`, `cwd`, `model`, `thinking`, extra `skills` paths, role instructions, and an optional `machine` prompt directive | `~/.prime/agent/agents/<name>.md` (or `<repo>/.prime/agent/agents/<name>.md`) | Permanent template |
-| **Session** | One **chat & REPL instance** | `~/.prime/agent/sessions/` | Temporary run *or* starred standing agent |
+| **Workspace** (`news`, `research`) | Shared **domain brain**: memories, prompt rules, subagent specs, factory machines, and `world_model.db` | `~/.toloka/agent/workspaces/<name>/` | Permanent across sessions |
+| **Blueprint** (`trader`, `researcher`) | Reusable **launcher**: default `workspace`, `cwd`, `model`, `thinking`, extra `skills` paths, role instructions, and an optional `machine` prompt directive | `~/.toloka/agent/agents/<name>.md` (or `<repo>/.toloka/agent/agents/<name>.md`) | Permanent template |
+| **Session** | One **chat & REPL instance** | `~/.toloka/agent/sessions/` | Temporary run *or* starred standing agent |
 
 ### Q: When should I start a new session vs. reuse an old session?
-- **Start a NEW session** (`prime-agent --workspace news` or `prime-agent --agent trader`) whenever you start a **new task, question, or investigation**. It automatically loads your workspace's promoted memories/rules and World Model without dragging old chat history or stale REPL variables.
+- **Start a NEW session** (`toloka --workspace news` or `toloka --agent trader`) whenever you start a **new task, question, or investigation**. It automatically loads your workspace's promoted memories/rules and World Model without dragging old chat history or stale REPL variables.
 - **Reuse an existing session** only when the **live ongoing thread itself** is what matters (e.g., an active multi-day goal, running heartbeats, or live in-memory REPL objects). Star those sessions (`Ctrl+P`) so you can filter to them (`Ctrl+S`).
 
 ---
 
 ## 2. Managing Sessions (Star, Archive, Retire)
 
-### Q: How do I keep the Agents View (`prime-agent agents` / `prime-agent -r`) clean?
+### Q: How do I keep the Agents View (`toloka agents` / `toloka -r`) clean?
 
 | Key | Action |
 |---|---|
@@ -46,7 +46,7 @@ Inside the chat (once the current turn/work has finished), run:
 ```
 This does two things:
 1. Submits **`/refine --global`** to extract reusable lessons from the session into your session's pinned workspace (or the global store if unpinned).
-2. Immediately **archives** the session (`~/.prime/agent/archived-sessions.json`) at submit time so it leaves your default Agents View list while keeping its transcript and cost logs on disk. *(If the refinement fails or you want it back, press `Ctrl+E` then `Ctrl+A` in Agents View to unarchive it. Unsaved sessions cannot be retired.)*
+2. Immediately **archives** the session (`~/.toloka/agent/archived-sessions.json`) at submit time so it leaves your default Agents View list while keeping its transcript and cost logs on disk. *(If the refinement fails or you want it back, press `Ctrl+E` then `Ctrl+A` in Agents View to unarchive it. Unsaved sessions cannot be retired.)*
 
 ---
 
@@ -65,7 +65,7 @@ This does two things:
 
 Or launch directly into a workspace from your shell:
 ```bash
-prime-agent --workspace news
+toloka --workspace news
 ```
 
 ### Q: How does workspace layering work?
@@ -85,7 +85,7 @@ When a session is pinned to workspace `news`:
 What `/workspace promote <id>` does:
 - Writes the entry into the global store first (replacing any existing global entry with the same `kind` + `id`, and giving it a fresh 90-day review date so `(review due)` clears), then deletes the shadowing copy from `news`.
 - Errors if `<id>` exists under multiple kinds in `news` (rename one first), or if promoting a `factory` entry while `/factory on` is disabled.
-- **Rolling back a promotion:** Promotion records **two** refinement events — a global create/update in `~/.prime/agent/harness/refinement_history.jsonl` and a workspace delete in `~/.prime/agent/workspaces/<name>/harness/refinement_history.jsonl`:
+- **Rolling back a promotion:** Promotion records **two** refinement events — a global create/update in `~/.toloka/agent/harness/refinement_history.jsonl` and a workspace delete in `~/.toloka/agent/workspaces/<name>/harness/refinement_history.jsonl`:
   - To restore the workspace copy, run `/refine --global rollback <workspace-refinement-id>` from a session **pinned to that workspace**.
   - To undo the global write, switch to an **unpinned** session first (`/workspace off`) and run `/refine --global rollback <global-refinement-id>`.
 
@@ -102,10 +102,10 @@ Inside that session, run:
 /agent save trader
 ```
 (Add `--force` before or after the name to overwrite an existing `trader.md`.)
-- Always writes to the global `~/.prime/agent/agents/trader.md`.
+- Always writes to the global `~/.toloka/agent/agents/trader.md`.
 - Captures the session's pinned `workspace` (if any), absolute `cwd`, `model` (`provider/id`), `thinking`, and the session's **appended system instructions** (`APPEND_SYSTEM.md` + `--append-system-prompt` + any prior blueprint body) — **not** chat history, `AGENTS.md`, or refined memories. *(If `APPEND_SYSTEM.md` was active in that directory, its text is included in the saved body; trim it if you keep `APPEND_SYSTEM.md` on disk so it isn't appended twice on relaunch.)*
 
-You can also create or edit `~/.prime/agent/agents/trader.md` (or `<repo>/.prime/agent/agents/trader.md`, which overrides the global one of the same filename) in any editor:
+You can also create or edit `~/.toloka/agent/agents/trader.md` (or `<repo>/.toloka/agent/agents/trader.md`, which overrides the global one of the same filename) in any editor:
 ```markdown
 ---
 name: trader
@@ -125,7 +125,7 @@ and market claims in `WorldModel()`, and challenge weak theses before acting.
 - **Lookup is by filename** (`<name>.md`, allowing ASCII letters, digits, `-`, `_`, `.`, no leading dot); the `name:` field is display metadata.
 - **`model:`** use `provider/id` (or `inherit` to leave unset).
 - **`workspace:`** must be a valid workspace name — omit the key to use global state (`off` or `global` is rejected in blueprints). Setting `workspace:` in a blueprint pins that session without changing your global default-workspace pointer.
-- **`cwd:`** changes the process working directory (`~` is expanded). Note that `--agent` searches `<current-dir or --cwd>/.prime/agent/agents/` and `~/.prime/agent/agents/` *before* switching to the blueprint's `cwd:`.
+- **`cwd:`** changes the process working directory (`~` is expanded). Note that `--agent` searches `<current-dir or --cwd>/.toloka/agent/agents/` and `~/.toloka/agent/agents/` *before* switching to the blueprint's `cwd:`.
 - **`skills:`** optional list (or comma-separated string) of **extra skill file/directory paths** (like `--skill`, resolved relative to the session's `cwd`). Bundled skills (`websearch`, `world-model`, `edit`, etc.) already load automatically, so do **not** list bare bundled skill names under `skills:`.
 - **`machine:`** does **not** auto-launch a factory run on startup; it appends `Operating machine: this agent's work runs through the factory machine "<machine>" (await rlm.factory.run("<machine>")).` to the system prompt (you still need `/factory on`).
 
@@ -133,7 +133,7 @@ and market claims in `WorldModel()`, and challenge weak theses before acting.
 - Inside chat: `/agent list`
 - From terminal (for new sessions):
   ```bash
-  prime-agent --agent trader
+  toloka --agent trader
   ```
   - Explicit `--workspace`, `--cwd`, `--model`, and `--thinking` CLI flags **override** the blueprint's defaults.
   - Explicit `--skill` and `--append-system-prompt` flags **add to** the blueprint's values.
@@ -148,7 +148,7 @@ and market claims in `WorldModel()`, and challenge weak theses before acting.
 | Scenario | What to use |
 |---|---|
 | **Quick 2–4 role collaboration** (1 turn/session) | **Ad-hoc sibling team (`rlm.spawn`):** ask the lead to spawn named siblings using one of the 3 core prompt patterns:<br>1. **Breadth fan-out + synthesizer** (parallel scouts on disjoint angles → one synthesizer)<br>2. **Rival hypotheses / red-team** (advocate vs. skeptic messaging directly via `agent_message.send(..., receiver_role="sibling", receiver_name="<teammate>")`)<br>3. **Disk-artifact fan-in** (workers write full outputs to files and return short summaries with paths) |
-| **Persistent facts, hypotheses, citations & task queue across sessions** | **`world-model` skill** (`from world_model import WorldModel`) — backed by SQLite WAL at `~/.prime/agent/workspaces/<name>/world_model.db`. |
+| **Persistent facts, hypotheses, citations & task queue across sessions** | **`world-model` skill** (`from world_model import WorldModel`) — backed by SQLite WAL at `~/.toloka/agent/workspaces/<name>/world_model.db`. |
 | **Deep multi-cycle autonomous research, codebase audit, or due diligence** (up to 5 cycles × 8 parallel workers ≈ 40 rollouts + skeptic verification) | **`discovery-loop` factory machine** (`/factory on` + `await rlm.factory.run("discovery-loop")`). |
 
 ### Q: How do I use the World Model directly in a session?

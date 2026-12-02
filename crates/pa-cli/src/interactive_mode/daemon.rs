@@ -65,7 +65,7 @@ pub async fn ensure_daemon_running(socket_path: &Path, spawn_cwd: &Path) -> Resu
         DaemonProbe::Stale(client) => shutdown_stale_daemon(*client, socket_path).await?,
         DaemonProbe::Absent => {}
     }
-    let exe = std::env::current_exe().context("resolve the prime-agent executable")?;
+    let exe = std::env::current_exe().context("resolve the toloka executable")?;
     ensure_daemon_running_with(&exe, socket_path, spawn_cwd).await
 }
 
@@ -103,7 +103,7 @@ pub async fn ensure_daemon_running_with(
         }
         if Instant::now() > deadline {
             return Err(anyhow!(
-                "Timed out waiting for the Prime Agent daemon to start on {}. Run: prime-agent shutdown --force, then retry the original command.",
+                "Timed out waiting for the Toloka daemon to start on {}. Run: toloka shutdown --force, then retry the original command.",
                 socket_path.display()
             ));
         }
@@ -138,7 +138,7 @@ async fn shutdown_stale_daemon(
     client.close();
     if busy {
         return Err(anyhow!(
-            "An incompatible Prime Agent daemon is running on {}.\n\nRun:\n  prime-agent shutdown --force\n\nThen retry the original command (the running daemon has active work).",
+            "An incompatible Toloka daemon is running on {}.\n\nRun:\n  toloka shutdown --force\n\nThen retry the original command (the running daemon has active work).",
             socket_path.display()
         ));
     }
@@ -190,6 +190,6 @@ fn spawn_supervisor_detached(socket_path: &Path, spawn_cwd: &Path, exe: &Path) -
     pa_core::platform::process::set_new_process_group(&mut command);
     command
         .spawn()
-        .with_context(|| format!("spawn the Prime Agent daemon on {}", socket_path.display()))?;
+        .with_context(|| format!("spawn the Toloka daemon on {}", socket_path.display()))?;
     Ok(())
 }

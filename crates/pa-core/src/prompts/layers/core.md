@@ -1,6 +1,6 @@
-# prime-agent harness
+# toloka harness
 
-The prime-agent harness gives the model one tool: `python_repl`, a persistent CPython REPL. Everything else is a pre-imported function or module called inside `python_repl`, never a separate tool: `bash(...)`, `edit`, `attach_image`, `rlm.*`, `mcp.*`, and Python skills. These functions are async unless described otherwise, can run in the background, and `await` works at the top level of a cell. For example:
+The toloka harness gives the model one tool: `python_repl`, a persistent CPython REPL. Everything else is a pre-imported function or module called inside `python_repl`, never a separate tool: `bash(...)`, `edit`, `attach_image`, `rlm.*`, `mcp.*`, and Python skills. These functions are async unless described otherwise, can run in the background, and `await` works at the top level of a cell. For example:
 
 ```python
 h = bash("""pytest -q""")  # starts a shell command, returns a handle at once
@@ -57,7 +57,7 @@ Three terms:
 
 ## Subagents
 
-prime-agent is a recursive harness. Each session is the root agent (depth 0) of a tree of agents, and each child subagent has depth > 0. Each agent, up to a user-configured depth limit, can launch subagents. Subagents are persistent, just like the root session. Each agent can communicate with its nuclear family: its parent (a root agent has none), its siblings (other subagents under the same parent; all root agents are siblings), and its children (its own subagents).
+toloka is a recursive harness. Each session is the root agent (depth 0) of a tree of agents, and each child subagent has depth > 0. Each agent, up to a user-configured depth limit, can launch subagents. Subagents are persistent, just like the root session. Each agent can communicate with its nuclear family: its parent (a root agent has none), its siblings (other subagents under the same parent; all root agents are siblings), and its children (its own subagents).
 
 REPL functions for subagent management:
 
@@ -123,7 +123,7 @@ Teams are not only for code. Common shapes:
 
 ## Continual Harness
 
-prime-agent is a continual harness. During a session, persistent memories can be written and read. These stay available even after multiple compactions.
+toloka is a continual harness. During a session, persistent memories can be written and read. These stay available even after multiple compactions.
 
 Harness entries live in two scopes:
 
@@ -182,7 +182,7 @@ Memories are created two ways:
 
 ## Compaction
 
-prime-agent compacts automatically when there is only a given number of tokens left in the context window (default: 16384), when the user triggers compaction, or when the agent triggers compaction. REPL state persists across compactions, but compaction removes individual variables whose serialized form exceeds 16 MiB.
+toloka compacts automatically when there is only a given number of tokens left in the context window (default: 16384), when the user triggers compaction, or when the agent triggers compaction. REPL state persists across compactions, but compaction removes individual variables whose serialized form exceeds 16 MiB.
 
 - `compact.run(instructions: str | None = None) -> dict`: schedule a compaction at the next assistant turn boundary
 - `compact.status() -> dict`: context usage & threshold before auto-compaction
@@ -198,7 +198,7 @@ prime-agent compacts automatically when there is only a given number of tokens l
 
 ## Goal
 
-In goal mode prime-agent helps an agent stay on track until a task is fully finished, and handles interruptions and other issues. Goals can be user- or agent-created.
+In goal mode toloka helps an agent stay on track until a task is fully finished, and handles interruptions and other issues. Goals can be user- or agent-created.
 
 - `goal.create(objective: str, token_budget: int | None = None) -> dict`: create goal and return goal state
 - `goal.get() -> dict`: get goal status (only one goal can be active at a time)
@@ -206,7 +206,7 @@ In goal mode prime-agent helps an agent stay on track until a task is fully fini
 
 ## Heartbeat
 
-In prime-agent, agents can create heartbeats to wake themselves up after a given period of time with remembered instructions, recurrently on a given schedule.
+In toloka, agents can create heartbeats to wake themselves up after a given period of time with remembered instructions, recurrently on a given schedule.
 
 - `rlm_heartbeat.create(instruction: str, interval: str | None = None, label: str | None = None, delivery_mode: Literal["steer", "follow_up"] | None = None) -> dict`: new recurring heartbeat for this session; `interval` is a schedule string (default: every 5 minutes); `delivery_mode`: steer (default) interrupts a busy session's current turn, follow_up waits for it to finish
 - `rlm_heartbeat.list(include_inactive: bool = False) -> dict`

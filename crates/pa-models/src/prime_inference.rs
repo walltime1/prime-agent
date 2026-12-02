@@ -180,7 +180,7 @@ pub fn is_private_prime_inference_model_id(model_id: &str) -> bool {
 pub fn scope_key(api_key: &str, team_id: &str) -> String {
     let mut mac =
         Hmac::<Sha256>::new_from_slice(api_key.as_bytes()).expect("HMAC accepts any key length");
-    mac.update(b"prime-agent:private-prime-authorization:v1\0");
+    mac.update(b"toloka:private-prime-authorization:v1\0");
     mac.update(team_id.as_bytes());
     hex::encode(mac.finalize().into_bytes())
 }

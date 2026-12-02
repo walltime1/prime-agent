@@ -854,12 +854,23 @@ fn splash_renders_logo_version_model_and_cwd() {
     let lines = render_splash(&state, &theme(), 120);
     assert_eq!(lines[0], Vec::new());
     let text = |line: &Line| line.iter().map(|s| s.content.as_str()).collect::<String>();
-    assert!(lines.iter().any(|l| text(l).contains("prime agent v0.0.0")));
+    assert!(lines.iter().any(|l| text(l).contains("toloka v0.0.0")));
     assert!(lines.iter().any(|l| text(l).contains("model faux-1")));
     assert!(lines.iter().any(|l| text(l).contains("cwd /tmp/project")));
-    assert!(lines
+    assert!(lines.iter().any(|l| text(l).contains(" ▐█▗▀  ✦  ▀▖█▌ ")));
+    let text_fg = theme().fg_style(ThemeColor::Text).fg;
+    let blue_fg = lines
         .iter()
-        .any(|l| text(l).contains("\u{2597}\u{2584}\u{2584}")));
+        .flatten()
+        .find(|span| span.content.contains("▗█▖"))
+        .and_then(|span| span.style.fg);
+    let gold_fg = lines
+        .iter()
+        .flatten()
+        .find(|span| span.content.contains('✦'))
+        .and_then(|span| span.style.fg);
+    assert!(blue_fg.is_some() && blue_fg != text_fg);
+    assert!(gold_fg.is_some() && gold_fg != text_fg && gold_fg != blue_fg);
 }
 
 #[test]

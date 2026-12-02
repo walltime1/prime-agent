@@ -7,7 +7,7 @@
 [project]
 name = "world-model"
 version = "0.1.0"
-description = "Prime Agent world-model skill: shared SQLite (WAL) store for hypotheses, evidence, claims, and tasks."
+description = "Toloka world-model skill: shared SQLite (WAL) store for hypotheses, evidence, claims, and tasks."
 requires-python = ">=3.10"
 dependencies = []
 

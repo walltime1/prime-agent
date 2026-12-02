@@ -50,7 +50,7 @@ pub enum HolderFlavor {
     /// This Rust build (another window/daemon of this binary, the takeover
     /// or pre-takeover install dirs, or a cargo dev build).
     ThisBuild,
-    /// The TypeScript product: its release binary is named `prime-agent`,
+    /// The TypeScript product: its release binary is named `toloka`,
     /// and source/dev installs run under node, bun, or deno.
     TypeScriptProduct,
     /// A process the classifier cannot name.
@@ -107,23 +107,23 @@ fn classify_from(exe: Option<&Path>, own_exe: Option<&Path>) -> HolderFlavor {
         return HolderFlavor::ThisBuild;
     }
     // The keyword-takeover install layout: the payload sits DIRECTLY
-    // inside the share dir (`.../share/prime-agent/prime-agent`), while a
+    // inside the share dir (`.../share/toloka/toloka`), while a
     // TS release binary sits one level deeper
-    // (`.../releases/<name>/prime-agent`), so the parent component claims
+    // (`.../releases/<name>/toloka`), so the parent component claims
     // this product.
-    if components.len() >= 2 && components.last().map(String::as_str) == Some("prime-agent") {
+    if components.len() >= 2 && components.last().map(String::as_str) == Some("toloka") {
         let parent = components[components.len() - 2].as_str();
         // The parent alone is the layout signal (a TS release binary's
-        // parent is the release name, never `prime-agent`).
+        // parent is the release name, never `toloka`).
         let is_publish_byproduct =
-            parent.starts_with("prime-agent.old.") || parent.starts_with("prime-agent.stage.");
-        if parent == "prime-agent" || is_publish_byproduct {
+            parent.starts_with("toloka.old.") || parent.starts_with("toloka.stage.");
+        if parent == "toloka" || is_publish_byproduct {
             return HolderFlavor::ThisBuild;
         }
     }
     // The exe filename gate keeps a node/bun/deno runtime that merely runs
-    // FROM a `prime-agent`-named directory from claiming this build: only
-    // the payload binary named `prime-agent` is claimed.
+    // FROM a `toloka`-named directory from claiming this build: only
+    // the payload binary named `toloka` is claimed.
     if let Some(index) = components
         .iter()
         .position(|component| component == "target")
@@ -146,7 +146,7 @@ fn classify_from(exe: Option<&Path>, own_exe: Option<&Path>) -> HolderFlavor {
     if name.contains("node") || name.contains("bun") || name.contains("deno") {
         return HolderFlavor::TypeScriptProduct;
     }
-    if name.contains("prime-agent") {
+    if name.contains("toloka") {
         return HolderFlavor::TypeScriptProduct;
     }
     HolderFlavor::AnotherProcess
@@ -286,24 +286,24 @@ pub fn refusal_for_flavor(
     match flavor {
         HolderFlavor::TypeScriptProduct => {
             lines.push(format!(
-                "This session is currently open in your TypeScript version of Prime Agent \
+                "This session is currently open in your TypeScript version of Toloka \
 (active in {holder_id}). The Rust and TS versions share the same session store but not \
 the same daemon, so this build cannot open the file while that process holds it."
             ));
             lines.push(String::new());
             lines.push("• Continue where you left off:".to_string());
-            // The Rust port owns the `prime-agent` keyword, so naming
-            // `prime-agent --resume` here would launch THIS build. The
+            // The Rust port owns the `toloka` keyword, so naming
+            // `toloka --resume` here would launch THIS build. The
             // continue path names the TypeScript binary that holds the
             // lease, derived from the holder's live process image.
             match (holder_exe, id) {
                 // The holder binary rides quoted, and only when the image
                 // IS the TypeScript payload binary (control-free, named
-                // `prime-agent`): a runtime holder would be a broken
+                // `toloka`): a runtime holder would be a broken
                 // command, so those fall back to the takeover wording below.
                 (Some(exe), Some(id))
                     if !exe.to_string_lossy().chars().any(char::is_control)
-                        && exe.file_name().is_some_and(|name| name == "prime-agent") =>
+                        && exe.file_name().is_some_and(|name| name == "toloka") =>
                 {
                     lines.push(format!(
                         "  {} --resume {}",
@@ -317,17 +317,17 @@ the same daemon, so this build cannot open the file while that process holds it.
                 }
                 _ => {
                     lines.push(
-                        "  (continue in the TypeScript product — its daemon owns this session; the prime-agent keyword launches this Rust build, so use the TypeScript binary from its preserved install)"
+                        "  (continue in the TypeScript product — its daemon owns this session; the toloka keyword launches this Rust build, so use the TypeScript binary from its preserved install)"
                             .to_string(),
                     );
                 }
             }
             lines.push(String::new());
-            lines.extend(take_over_lines(hold, "prime-agent", holder_exe));
+            lines.extend(take_over_lines(hold, "toloka", holder_exe));
         }
         HolderFlavor::ThisBuild => {
             lines.push(format!(
-                "This session is currently open in another Rust build of Prime Agent \
+                "This session is currently open in another Rust build of Toloka \
 (active in {holder_id}) — another daemon or window of this product holds the file's \
 runtime lease."
             ));
@@ -335,7 +335,7 @@ runtime lease."
             lines.push("• Continue where you left off:".to_string());
             if let Some(id) = id {
                 lines.push(format!(
-                    "  prime-agent --daemon-socket <socket> --resume {}",
+                    "  toloka --daemon-socket <socket> --resume {}",
                     shell_quote(&single_line(id))
                 ));
                 lines.push(
@@ -344,7 +344,7 @@ you started it — that daemon owns this session)"
                         .to_string(),
                 );
             } else {
-                lines.push("  prime-agent --resume".to_string());
+                lines.push("  toloka --resume".to_string());
                 lines.push(
                     "  (switch to the window or shell where that instance is running — its \
 daemon owns this session)"
@@ -352,7 +352,7 @@ daemon owns this session)"
                 );
             }
             lines.push(String::new());
-            lines.extend(take_over_lines(hold, "prime-agent", holder_exe));
+            lines.extend(take_over_lines(hold, "toloka", holder_exe));
         }
         HolderFlavor::AnotherProcess => {
             lines.push(format!(
@@ -361,7 +361,7 @@ daemon owns this session)"
 runtime lease."
             ));
             lines.push(String::new());
-            lines.extend(take_over_lines(hold, "prime-agent", holder_exe));
+            lines.extend(take_over_lines(hold, "toloka", holder_exe));
         }
     }
     lines.push(String::new());
@@ -404,19 +404,19 @@ mod tests {
             &hold,
             None,
             Some(Path::new(
-                "/home/k/.local/share/prime-agent-legacy/releases/9.9.9/prime-agent",
+                "/home/k/.local/share/toloka-legacy/releases/9.9.9/toloka",
             )),
         );
-        let expected = "This session is currently open in your TypeScript version of Prime Agent \
+        let expected = "This session is currently open in your TypeScript version of Toloka \
 (active in ts01ab). The Rust and TS versions share the same session store but not \
 the same daemon, so this build cannot open the file while that process holds it.
 
 • Continue where you left off:
-  '/home/k/.local/share/prime-agent-legacy/releases/9.9.9/prime-agent' --resume 'ts01ab'
+  '/home/k/.local/share/toloka-legacy/releases/9.9.9/toloka' --resume 'ts01ab'
   (that TypeScript binary holds the lease — its daemon owns this session)
 
 • Take over on this daemon:
-  kill 4242 # the holder is prime-agent
+  kill 4242 # the holder is toloka
   Then retry — the file unlocks when the holder exits.
 
 Session: ts01ab";
@@ -424,12 +424,12 @@ Session: ts01ab";
 
         let message = refusal_for_flavor(HolderFlavor::TypeScriptProduct, &hold, None, None);
         assert!(
-            message.contains("the prime-agent keyword launches this Rust build"),
+            message.contains("the toloka keyword launches this Rust build"),
             "the unresolvable-exe continue path states the takeover: {message}"
         );
         assert!(
-            !message.contains("prime-agent --resume"),
-            "no bare `prime-agent --resume` hint remains (it launches this build): {message}"
+            !message.contains("toloka --resume"),
+            "no bare `toloka --resume` hint remains (it launches this build): {message}"
         );
     }
 
@@ -462,10 +462,10 @@ Session: ts01ab";
             HolderFlavor::TypeScriptProduct,
             &hold,
             None,
-            Some(std::path::Path::new("/opt/hold bin/prime-agent")),
+            Some(std::path::Path::new("/opt/hold bin/toloka")),
         );
         assert!(
-            message.contains("'/opt/hold bin/prime-agent' --resume 'evil'\\''; rm -rf ~'"),
+            message.contains("'/opt/hold bin/toloka' --resume 'evil'\\''; rm -rf ~'"),
             "the binary and the id each ride as one quoted word: {message}"
         );
 
@@ -480,7 +480,7 @@ Session: ts01ab";
             "a runtime image never becomes the resume command: {message}"
         );
         assert!(
-            message.contains("the prime-agent keyword launches this Rust build"),
+            message.contains("the toloka keyword launches this Rust build"),
             "the runtime holder gets the takeover wording: {message}"
         );
 
@@ -492,10 +492,10 @@ Session: ts01ab";
             HolderFlavor::TypeScriptProduct,
             &hold,
             None,
-            Some(std::path::Path::new("/opt/ts/prime-agent")),
+            Some(std::path::Path::new("/opt/ts/toloka")),
         );
         assert!(
-            message.contains("'/opt/ts/prime-agent' --resume 'li ne'"),
+            message.contains("'/opt/ts/toloka' --resume 'li ne'"),
             "control characters in the id collapse before quoting: {message}"
         );
     }
@@ -508,7 +508,7 @@ Session: ts01ab";
         };
         let message = refusal_for_flavor(HolderFlavor::ThisBuild, &hold, None, None);
         assert!(
-            message.contains("prime-agent --daemon-socket <socket> --resume 'rs01cd'"),
+            message.contains("toloka --daemon-socket <socket> --resume 'rs01cd'"),
             "the attach command names the flag and the session: {message}"
         );
         assert!(
@@ -530,7 +530,7 @@ Session: ts01ab";
             "the anonymous holder id renders: {message}"
         );
         assert!(
-            message.contains("prime-agent shutdown --force"),
+            message.contains("toloka shutdown --force"),
             "without a pid the sweep command is the take-over path: {message}"
         );
     }
@@ -589,25 +589,23 @@ Session: ts01ab";
     }
 
     /// The classification matrix. The rust shapes contain the
-    /// `prime-agent` substring family, so their checks must win first.
+    /// `toloka` substring family, so their checks must win first.
     #[test]
     fn the_holder_classification_matrix() {
-        let own = Path::new("/Users/k/.local/share/prime-agent/prime-agent");
+        let own = Path::new("/Users/k/.local/share/toloka/toloka");
         assert_eq!(classify_from(Some(own), Some(own)), HolderFlavor::ThisBuild);
         assert_eq!(
             classify_from(
-                Some(Path::new("/Users/k/.local/share/prime-agent/prime-agent")),
-                Some(Path::new("/opt/pa/prime-agent"))
+                Some(Path::new("/Users/k/.local/share/toloka/toloka")),
+                Some(Path::new("/opt/pa/toloka"))
             ),
             HolderFlavor::ThisBuild
         );
         // A daemon still running from the renamed rollback tree.
         assert_eq!(
             classify_from(
-                Some(Path::new(
-                    "/Users/k/.local/share/prime-agent.old.123/prime-agent"
-                )),
-                Some(Path::new("/opt/pa/prime-agent"))
+                Some(Path::new("/Users/k/.local/share/toloka.old.123/toloka")),
+                Some(Path::new("/opt/pa/toloka"))
             ),
             HolderFlavor::ThisBuild
         );
@@ -615,16 +613,13 @@ Session: ts01ab";
         assert_eq!(
             classify_from(
                 Some(Path::new("/opt/pa/prime-agent-rust")),
-                Some(Path::new("/opt/pa/prime-agent"))
+                Some(Path::new("/opt/pa/toloka"))
             ),
             HolderFlavor::ThisBuild
         );
         // A cargo dev build: the /target/ shape names this product.
         assert_eq!(
-            classify_from(
-                Some(Path::new("/w/repo/target/release/prime-agent")),
-                Some(own)
-            ),
+            classify_from(Some(Path::new("/w/repo/target/release/toloka")), Some(own)),
             HolderFlavor::ThisBuild
         );
         // The deployed TS release binary, and the preserved legacy tree
@@ -632,7 +627,7 @@ Session: ts01ab";
         assert_eq!(
             classify_from(
                 Some(Path::new(
-                    "/Users/k/.local/share/prime-agent/releases/9.9.9-darwin-arm64-deadbeef/prime-agent"
+                    "/Users/k/.local/share/toloka/releases/9.9.9-darwin-arm64-deadbeef/toloka"
                 )),
                 Some(own)
             ),
@@ -641,25 +636,23 @@ Session: ts01ab";
         assert_eq!(
             classify_from(
                 Some(Path::new(
-                    "/Users/k/.local/share/prime-agent-legacy/releases/9.9.9-darwin-arm64-deadbeef/prime-agent"
+                    "/Users/k/.local/share/toloka-legacy/releases/9.9.9-darwin-arm64-deadbeef/toloka"
                 )),
                 Some(own)
             ),
             HolderFlavor::TypeScriptProduct
         );
-        // A node runtime running FROM a prime-agent-named directory: the
+        // A node runtime running FROM a toloka-named directory: the
         // TypeScript product.
         assert_eq!(
-            classify_from(Some(Path::new("/work/prime-agent/node")), Some(own)),
+            classify_from(Some(Path::new("/work/toloka/node")), Some(own)),
             HolderFlavor::TypeScriptProduct
         );
         // A prefix that happens to CONTAIN a `releases` component does not
         // mis-reject the flat takeover layout.
         assert_eq!(
             classify_from(
-                Some(Path::new(
-                    "/opt/releases/user/share/prime-agent/prime-agent"
-                )),
+                Some(Path::new("/opt/releases/user/share/toloka/toloka")),
                 Some(own)
             ),
             HolderFlavor::ThisBuild
@@ -667,35 +660,31 @@ Session: ts01ab";
         assert_eq!(
             classify_from(
                 Some(Path::new(
-                    "/Users/k/.local/share/prime-agent.old.123/prime-agent (deleted)"
+                    "/Users/k/.local/share/toloka.old.123/toloka (deleted)"
                 )),
                 Some(own)
             ),
             HolderFlavor::ThisBuild
         );
-        // The TS public-bin symlink shape inside a dir NAMED prime-agent:
+        // The TS public-bin symlink shape inside a dir NAMED toloka:
         // still the TS product.
         assert_eq!(
             classify_from(
-                Some(Path::new(
-                    "/Users/k/.local/share/prime-agent/bin/prime-agent"
-                )),
+                Some(Path::new("/Users/k/.local/share/toloka/bin/toloka")),
                 Some(own)
             ),
             HolderFlavor::TypeScriptProduct
         );
         // An npm-style TS bin.
         assert_eq!(
-            classify_from(Some(Path::new("/usr/local/bin/prime-agent")), Some(own)),
+            classify_from(Some(Path::new("/usr/local/bin/toloka")), Some(own)),
             HolderFlavor::TypeScriptProduct
         );
         // A TS binary one level deeper than the takeover layout never
         // claims this product.
         assert_eq!(
             classify_from(
-                Some(Path::new(
-                    "/opt/other/prime-agent/9.9.9-release/prime-agent"
-                )),
+                Some(Path::new("/opt/other/toloka/9.9.9-release/toloka")),
                 Some(own)
             ),
             HolderFlavor::TypeScriptProduct
@@ -715,8 +704,8 @@ Session: ts01ab";
             classify_from(Some(Path::new("/usr/bin/less")), Some(own)),
             HolderFlavor::AnotherProcess
         );
-        // The own-exe equality wins even under the prime-agent substring.
-        let dev = Path::new("/w/repo/target/debug/prime-agent");
+        // The own-exe equality wins even under the toloka substring.
+        let dev = Path::new("/w/repo/target/debug/toloka");
         assert_eq!(classify_from(Some(dev), Some(dev)), HolderFlavor::ThisBuild);
     }
 

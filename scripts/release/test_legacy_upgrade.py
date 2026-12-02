@@ -3,12 +3,12 @@
 
 This is an opt-in integration gate, not a mocked-binary unit test. Example:
   python3 scripts/release/test_legacy_upgrade.py \
-    --archive /tmp/prime-agent-1.0.0-darwin-arm64.tar.gz \
-    --installer-ref v0.9.8 --previous-archive /tmp/prime-agent-0.9.8-darwin-arm64.tar.gz
+    --archive /tmp/toloka-1.0.0-darwin-arm64.tar.gz \
+    --installer-ref v0.9.8 --previous-archive /tmp/toloka-0.9.8-darwin-arm64.tar.gz
 
 Supply one --installer-ref per verified Prime release, or --installer-file to
 use exact bytes extracted from a published artifact. Do not assume every old
-Git tag belongs to Prime Agent: the repository includes upstream project tags.
+Git tag belongs to Toloka: the repository includes upstream project tags.
 The JSON report distinguishes installer execution from CLI/TUI update coverage.
 All download requests use a local HTTP server, and all installation/user paths
 live in a temporary directory. Kernel bootstrap is deliberately disabled; that
@@ -32,7 +32,7 @@ import threading
 import tarfile
 
 REPO = Path(__file__).resolve().parents[2]
-ARCHIVE_NAME = re.compile(r"prime-agent-(\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?)-(darwin|linux)-(arm64|x64)([^/]*)\.tar\.gz$")
+ARCHIVE_NAME = re.compile(r"toloka-(\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?)-(darwin|linux)-(arm64|x64)([^/]*)\.tar\.gz$")
 
 
 def digest(path: Path) -> str:
@@ -88,14 +88,14 @@ def isolated_environment(root: Path, base_url: str, layout: str = "custom") -> d
     for name, relative in {
         "HOME": "home", "TMPDIR": "tmp", "XDG_DATA_HOME": "data",
         "XDG_CONFIG_HOME": "config", "XDG_CACHE_HOME": "cache",
-        "XDG_RUNTIME_DIR": "run", "PRIME_AGENT_CODING_AGENT_DIR": "home/.prime/agent",
+        "XDG_RUNTIME_DIR": "run", "PRIME_AGENT_CODING_AGENT_DIR": "home/.toloka/agent",
         "PRIME_AGENT_INSTALL_DIR": "install root", "PRIME_AGENT_BIN_DIR": "public bin",
     }.items():
         path = root / relative
         path.mkdir(parents=True, exist_ok=True)
         env[name] = str(path)
     if layout == "standard":
-        for name, relative in {"XDG_DATA_HOME": "home/.local/share", "PRIME_AGENT_INSTALL_DIR": "home/.local/share/prime-agent", "PRIME_AGENT_BIN_DIR": "home/.local/bin"}.items():
+        for name, relative in {"XDG_DATA_HOME": "home/.local/share", "PRIME_AGENT_INSTALL_DIR": "home/.local/share/toloka", "PRIME_AGENT_BIN_DIR": "home/.local/bin"}.items():
             path = root / relative
             path.mkdir(parents=True, exist_ok=True)
             env[name] = str(path)
@@ -163,8 +163,8 @@ def exercise(installer: Path, archive: Path, previous: Path | None, root: Path, 
             path = state / relative
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(contents)
-        public = Path(env["PRIME_AGENT_BIN_DIR"]) / "prime-agent"
-        active = Path(env["PRIME_AGENT_INSTALL_DIR"]) / "bin/prime-agent"
+        public = Path(env["PRIME_AGENT_BIN_DIR"]) / "toloka"
+        active = Path(env["PRIME_AGENT_INSTALL_DIR"]) / "bin/toloka"
         if previous:
             steps.append(execute(["sh", str(installer), previous_version], env))
             probe = execute([str(public), "--version"], env)

@@ -66,7 +66,7 @@ const TRACE_UPLOAD_ALL_MIN_REQUEST_INTERVAL_MS: u64 = TRACE_UPLOAD_RATE_LIMIT_WI
     + TRACE_UPLOAD_RATE_LIMIT_SAFETY_MS;
 const MAX_LOG_BYTES: u64 = 5 * 1024 * 1024;
 
-pub const PRIME_AGENT_TRACES_PROVIDER_ID: &str = "prime-agent-traces";
+pub const PRIME_AGENT_TRACES_PROVIDER_ID: &str = "toloka-traces";
 pub const PRIME_INFERENCE_PROVIDER_ID: &str = "prime-inference";
 
 // Credential
@@ -102,7 +102,7 @@ pub fn trace_credential(agent_dir: &Path) -> Option<TraceCredential> {
         return Some(TraceCredential {
             api_key: key,
             source: TraceCredentialSource::Stored,
-            label: "Prime Agent Traces credential".to_string(),
+            label: "Toloka Traces credential".to_string(),
         });
     }
     if let Ok(value) = std::env::var("PRIME_API_KEY") {

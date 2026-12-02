@@ -43,7 +43,7 @@ fn worker_start_line(ts: &str, socket_path: &str, pid: i64) -> IncidentLogEntry 
         ("pid", serde_json::json!(pid)),
         (
             "msg",
-            serde_json::json!(format!("Prime Agent daemon listening on {socket_path}")),
+            serde_json::json!(format!("Toloka daemon listening on {socket_path}")),
         ),
     ])
 }
@@ -62,8 +62,8 @@ fn provider_failure_line(ts: &str, pid: i64) -> IncidentLogEntry {
 
 #[test]
 fn attributes_provider_failures_to_the_worker_owning_the_pid_at_that_time() {
-    let worker_a = "/tmp/prime-agent-501/worker-98ed5cb228d2-aaaaaaaaaaaa.sock";
-    let worker_b = "/tmp/prime-agent-501/worker-98ed5cb228d2-bbbbbbbbbbbb.sock";
+    let worker_a = "/tmp/toloka-501/worker-98ed5cb228d2-aaaaaaaaaaaa.sock";
+    let worker_b = "/tmp/toloka-501/worker-98ed5cb228d2-bbbbbbbbbbbb.sock";
     let entries = vec![
         worker_start_line("2026-09-10T20:00:00.000Z", worker_a, 53615),
         provider_failure_line("2026-09-10T20:01:00.000Z", 53615),
@@ -103,7 +103,7 @@ fn attributes_provider_failures_to_the_worker_owning_the_pid_at_that_time() {
 
 #[test]
 fn classifies_worker_events_for_windows_named_pipe_sockets() {
-    let socket_path = r"\\.\pipe\prime-agent-worker-98ed5cb228d2-5b1d3aeb91ee";
+    let socket_path = r"\\.\pipe\toloka-worker-98ed5cb228d2-5b1d3aeb91ee";
     let entries = vec![
         worker_start_line("2026-09-10T20:00:00.000Z", socket_path, 53615),
         // The worker's own crash line: the daemon component with the named-pipe path.
@@ -131,7 +131,7 @@ fn classifies_worker_events_for_windows_named_pipe_sockets() {
 
 #[test]
 fn a_same_component_restart_within_two_seconds_is_a_real_event() {
-    let socket_path = "/tmp/prime-agent-501/worker-98ed5cb228d2-5b1d3aeb91ee.sock";
+    let socket_path = "/tmp/toloka-501/worker-98ed5cb228d2-5b1d3aeb91ee.sock";
     let entries = vec![
         worker_start_line("2026-09-10T20:00:00.000Z", socket_path, 100),
         worker_start_line("2026-09-10T20:00:01.000Z", socket_path, 200),
@@ -165,7 +165,7 @@ fn a_same_component_restart_within_two_seconds_is_a_real_event() {
 
 #[test]
 fn unknown_worker_diagnostics_key_on_the_worker_not_the_socket() {
-    let socket_path = "/tmp/prime-agent-501/worker-98ed5cb228d2-aaaaaaaaaaaa.sock";
+    let socket_path = "/tmp/toloka-501/worker-98ed5cb228d2-aaaaaaaaaaaa.sock";
     let entries: Vec<IncidentLogEntry> = (1..=3)
         .map(|index| {
             log_line(&[

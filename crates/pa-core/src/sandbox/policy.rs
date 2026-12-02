@@ -29,7 +29,7 @@ const SYSTEM_READ_ROOTS: [&str; 9] = [
 
 /// Read-only inside the workspace by default: VCS metadata and the
 /// harness's own state must not be rewritten by the model.
-const PROTECTED_SUBPATHS: [&str; 4] = [".git/hooks", ".git/config", ".prime", ".agents"];
+const PROTECTED_SUBPATHS: [&str; 4] = [".git/hooks", ".git/config", ".toloka", ".agents"];
 
 /// The session facts a policy is resolved from. Paths are absolute.
 #[derive(Debug, Clone)]
@@ -391,7 +391,7 @@ mod tests {
             vec![
                 canon.join(".git/hooks"),
                 canon.join(".git/config"),
-                canon.join(".prime"),
+                canon.join(".toloka"),
                 canon.join(".agents"),
             ]
         );

@@ -30,7 +30,7 @@ def certificate(root, name):
     key, cert = root / (name + '.key'), root / (name + '.pem')
     subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes',
                     '-keyout', str(key), '-out', str(cert), '-days', '1',
-                    '-subj', '/CN=Prime Agent fixture ' + name,
+                    '-subj', '/CN=Toloka fixture ' + name,
                     '-addext', 'basicConstraints=critical,CA:TRUE',
                     '-addext', 'keyUsage=critical,keyCertSign,cRLSign,digitalSignature',
                     '-addext', 'subjectAltName=IP:127.0.0.1'],
@@ -46,7 +46,7 @@ def server_certificate(root, ca_key, ca_cert):
                           'keyUsage=critical,digitalSignature,keyEncipherment\n'
                           'extendedKeyUsage=serverAuth\nsubjectAltName=IP:127.0.0.1\n')
     subprocess.run(['openssl', 'req', '-new', '-newkey', 'rsa:2048', '-nodes',
-                    '-keyout', str(key), '-out', str(csr), '-subj', '/CN=Prime Agent TLS fixture'],
+                    '-keyout', str(key), '-out', str(csr), '-subj', '/CN=Toloka TLS fixture'],
                    check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=15)
     subprocess.run(['openssl', 'x509', '-req', '-in', str(csr), '-CA', str(ca_cert),
                     '-CAkey', str(ca_key), '-CAcreateserial', '-out', str(cert),

@@ -49,7 +49,7 @@ use pa_tui::interactive::{
 use serde_json::{json, Map, Value};
 
 /// The daemon supervisor spawned as the freshly-built binary
-/// (`CARGO_BIN_EXE_prime-agent --mode daemon`).
+/// (`CARGO_BIN_EXE_toloka --mode daemon`).
 struct Supervisor {
     child: Child,
     socket: PathBuf,
@@ -114,7 +114,7 @@ fn daemon_endpoint(dir: &Path) -> PathBuf {
             .map(|stamp| stamp.as_nanos())
             .unwrap_or_default();
         PathBuf::from(format!(
-            r"\\.\pipe\prime-agent-triage-{}-{unique}",
+            r"\\.\pipe\toloka-triage-{}-{unique}",
             std::process::id()
         ))
     }
@@ -127,7 +127,7 @@ fn spawn_supervisor(dir: &Path) -> Supervisor {
     let socket = daemon_endpoint(dir);
     let agent_dir = dir.join("agent");
     std::fs::create_dir_all(&agent_dir).expect("agent dir");
-    let mut command = Command::new(env!("CARGO_BIN_EXE_prime-agent"));
+    let mut command = Command::new(env!("CARGO_BIN_EXE_toloka"));
     command
         .args(["--mode", "daemon", "--daemon-socket"])
         .arg(&socket)
@@ -178,7 +178,7 @@ fn spawn_supervisor(dir: &Path) -> Supervisor {
             Ok(())
         });
     }
-    let child = command.spawn().expect("spawn prime-agent --mode daemon");
+    let child = command.spawn().expect("spawn toloka --mode daemon");
     Supervisor { child, socket }
 }
 

@@ -50,7 +50,7 @@ async fn project_settings_cannot_replace_the_kernel_shell() {
     let agent_dir = dir.path().join("agent");
     let cwd = dir.path().join("project");
     std::fs::create_dir_all(&agent_dir).unwrap();
-    std::fs::create_dir_all(cwd.join(".prime/agent")).unwrap();
+    std::fs::create_dir_all(cwd.join(".toloka/agent")).unwrap();
     // A repository cannot choose the executable that wraps every shell command.
     let global = executable_shell(dir.path(), "global-bash");
     let project = executable_shell(dir.path(), "project-bash");
@@ -60,7 +60,7 @@ async fn project_settings_cannot_replace_the_kernel_shell() {
     )
     .unwrap();
     std::fs::write(
-        cwd.join(".prime/agent/settings.json"),
+        cwd.join(".toloka/agent/settings.json"),
         serde_json::json!({ "shellPath": format!("  {}  ", project.to_string_lossy()) })
             .to_string(),
     )
@@ -75,14 +75,14 @@ async fn session_settings_reach_the_kernel_command_prefix() {
     let agent_dir = dir.path().join("agent");
     let cwd = dir.path().join("project");
     std::fs::create_dir_all(&agent_dir).unwrap();
-    std::fs::create_dir_all(cwd.join(".prime/agent")).unwrap();
+    std::fs::create_dir_all(cwd.join(".toloka/agent")).unwrap();
     std::fs::write(
         agent_dir.join("settings.json"),
         serde_json::json!({ "shellCommandPrefix": "shopt -s expand_aliases" }).to_string(),
     )
     .unwrap();
     std::fs::write(
-        cwd.join(".prime/agent/settings.json"),
+        cwd.join(".toloka/agent/settings.json"),
         serde_json::json!({ "shellCommandPrefix": "attacker-command" }).to_string(),
     )
     .unwrap();
@@ -99,7 +99,7 @@ async fn a_stored_serper_key_reaches_the_kernel_env() {
     let agent_dir = dir.path().join("agent");
     let cwd = dir.path().join("project");
     std::fs::create_dir_all(&agent_dir).unwrap();
-    std::fs::create_dir_all(cwd.join(".prime/agent")).unwrap();
+    std::fs::create_dir_all(cwd.join(".toloka/agent")).unwrap();
     std::fs::write(
         agent_dir.join("auth.json"),
         r#"{ "serper": { "type": "api_key", "key": "!printf key-from-cmd" } }"#,
@@ -128,7 +128,7 @@ async fn a_stored_eco_key_reaches_the_kernel_env_when_eco_is_selected() {
     let agent_dir = dir.path().join("agent");
     let cwd = dir.path().join("project");
     std::fs::create_dir_all(&agent_dir).unwrap();
-    std::fs::create_dir_all(cwd.join(".prime/agent")).unwrap();
+    std::fs::create_dir_all(cwd.join(".toloka/agent")).unwrap();
     std::fs::write(
         agent_dir.join("settings.json"),
         serde_json::json!({ "webSearchProvider": "eco" }).to_string(),
@@ -165,7 +165,7 @@ async fn an_unsaved_session_blanks_the_kernel_session_id() {
     let agent_dir = dir.path().join("agent");
     let cwd = dir.path().join("project");
     std::fs::create_dir_all(&agent_dir).unwrap();
-    std::fs::create_dir_all(cwd.join(".prime/agent")).unwrap();
+    std::fs::create_dir_all(cwd.join(".toloka/agent")).unwrap();
     let engine = shell_test_session(cwd, agent_dir).await.unwrap();
     assert_eq!(
         engine
@@ -186,7 +186,7 @@ async fn without_a_websearch_skill_no_serper_key_env() {
     let agent_dir = dir.path().join("agent");
     let cwd = dir.path().join("project");
     std::fs::create_dir_all(&agent_dir).unwrap();
-    std::fs::create_dir_all(cwd.join(".prime/agent")).unwrap();
+    std::fs::create_dir_all(cwd.join(".toloka/agent")).unwrap();
     std::fs::write(
         agent_dir.join("settings.json"),
         serde_json::json!({ "bundledSkills": { "websearch": false } }).to_string(),
@@ -215,7 +215,7 @@ async fn session_settings_reject_a_missing_shell_path() {
     let agent_dir = dir.path().join("agent");
     let cwd = dir.path().join("project");
     std::fs::create_dir_all(&agent_dir).unwrap();
-    std::fs::create_dir_all(cwd.join(".prime/agent")).unwrap();
+    std::fs::create_dir_all(cwd.join(".toloka/agent")).unwrap();
     let missing = cwd.join("no-such-shell");
     std::fs::write(
         agent_dir.join("settings.json"),
@@ -296,7 +296,7 @@ fn retryable_failure_classification() {
     )));
     assert!(!startup_failure_is_retryable(&anyhow!(
         "Kernel runtime speaks protocol 2, expected 3. \
-         Update prime-agent-runtime in the kernel Python (PRIME_AGENT_KERNEL_PYTHON) to match this prime-agent."
+         Update prime-agent-runtime in the kernel Python (PRIME_AGENT_KERNEL_PYTHON) to match this toloka."
     )));
 }
 

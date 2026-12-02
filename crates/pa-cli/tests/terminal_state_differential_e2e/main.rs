@@ -64,10 +64,10 @@ const PROGRAM_STATUS_ANSWER: &[u8] =
 const STATUS_REPORT: &[u8] = b"\x1b]7501;state=";
 /// The heads of the OSC 7501 reports the chat surface writes while a turn
 /// runs and rests, each naming the session in its `msg`.
-const STATUS_WORKING: &[u8] = b"\x1b]7501;state=working:app=prime-agent:msg=";
-const STATUS_DONE: &[u8] = b"\x1b]7501;state=done:app=prime-agent:msg=";
-const STATUS_IDLE: &[u8] = b"\x1b]7501;state=idle:app=prime-agent:msg=";
-const STATUS_ERROR: &[u8] = b"\x1b]7501;state=error:app=prime-agent:msg=";
+const STATUS_WORKING: &[u8] = b"\x1b]7501;state=working:app=toloka:msg=";
+const STATUS_DONE: &[u8] = b"\x1b]7501;state=done:app=toloka:msg=";
+const STATUS_IDLE: &[u8] = b"\x1b]7501;state=idle:app=toloka:msg=";
+const STATUS_ERROR: &[u8] = b"\x1b]7501;state=error:app=toloka:msg=";
 
 /// The child-mode env: which surface this re-executed binary runs.
 const CHILD_MODE_ENV: &str = "PA_DIFF_CHILD_MODE";

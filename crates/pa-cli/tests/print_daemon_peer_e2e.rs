@@ -129,7 +129,7 @@ fn serve(
 // readiness panic abandons it, and that fails the test anyway.
 #[allow(clippy::zombie_processes)]
 fn spawn_daemon(socket: &Path, home: &Path, agent_dir: &Path) -> Daemon {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_prime-agent"));
+    let mut command = Command::new(env!("CARGO_BIN_EXE_toloka"));
     command
         .args(["--mode", "daemon", "--daemon-socket"])
         .arg(socket)
@@ -346,7 +346,7 @@ impl Fixture {
 
 /// The `-r <id> -p <prompt>` run against the fixture daemon.
 fn print_command(fixture: &Fixture, session_id: &str, prompt: &str) -> Command {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_prime-agent"));
+    let mut command = Command::new(env!("CARGO_BIN_EXE_toloka"));
     command
         .args(["--daemon-socket"])
         .arg(&fixture.socket)

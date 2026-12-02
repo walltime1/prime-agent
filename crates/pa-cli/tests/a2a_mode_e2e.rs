@@ -35,11 +35,11 @@ impl A2a {
         args: &[&str],
     ) -> Self {
         let home = tempfile::TempDir::new().unwrap();
-        let agent_dir = home.path().join(".prime/agent");
+        let agent_dir = home.path().join(".toloka/agent");
         std::fs::create_dir_all(&agent_dir).unwrap();
         let socket = home.path().join("daemon.sock");
         std::fs::write(home.path().join("script.json"), script.to_string()).unwrap();
-        let mut command = Command::new(env!("CARGO_BIN_EXE_prime-agent"));
+        let mut command = Command::new(env!("CARGO_BIN_EXE_toloka"));
         command
             .args(["--mode", "a2a", "--a2a-port", "0", "--daemon-socket"])
             .arg(&socket)
@@ -61,7 +61,7 @@ impl A2a {
         }
         let kernel_python = std::env::var_os("PA_E2E_KERNEL_PYTHON").unwrap_or_else(|| {
             format!(
-                "{}/.prime/agent/kernel-venv/bin/python",
+                "{}/.toloka/agent/kernel-venv/bin/python",
                 std::env::var("HOME").unwrap_or_default()
             )
             .into()

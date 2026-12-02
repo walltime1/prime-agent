@@ -3,7 +3,7 @@
 //! Wire format is the TS product's (`core/telemetry.ts` `TelemetryClient`):
 //! `POST <endpoint>` with `{"installation_id", "events": [{"id", "name",
 //! "timestamp", "properties"}]}`, `content-type: application/json`,
-//! `user-agent: prime-agent/<version>`, no credentials. The platform backend
+//! `user-agent: toloka/<version>`, no credentials. The platform backend
 //! forwards each event to `PostHog` with `distinct_id = installation_id`
 //! and `uuid = id`, so Rust and TS installs count as the same users.
 

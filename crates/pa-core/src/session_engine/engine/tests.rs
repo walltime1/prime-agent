@@ -13,7 +13,7 @@ async fn mcp_startup_gating_ignores_project_settings() {
     let agent_dir = dir.path().join("agent");
     let cwd = dir.path().join("project");
     std::fs::create_dir_all(&agent_dir).unwrap();
-    std::fs::create_dir_all(cwd.join(".prime/agent")).unwrap();
+    std::fs::create_dir_all(cwd.join(".toloka/agent")).unwrap();
     let global: serde_json::Value = serde_json::from_str(include_str!(concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/tests/fixtures/mcp/global-settings.json"
@@ -21,7 +21,7 @@ async fn mcp_startup_gating_ignores_project_settings() {
     .unwrap();
     std::fs::write(agent_dir.join("settings.json"), global.to_string()).unwrap();
     std::fs::write(
-        cwd.join(".prime/agent/settings.json"),
+        cwd.join(".toloka/agent/settings.json"),
         include_str!(concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/tests/fixtures/mcp/project-settings.json"
@@ -155,7 +155,7 @@ async fn engine_runs_tool_loop_and_persists() {
     // The system prompt is the layered assembly: static core layer
     // first, dynamic tail after.
     let system_prompt = engine.system_prompt().await;
-    assert!(system_prompt.starts_with("# prime-agent harness"));
+    assert!(system_prompt.starts_with("# toloka harness"));
     assert!(system_prompt.contains("Recursive agent depth: 0 (root)"));
 
     let outcome = engine
@@ -1344,50 +1344,16 @@ async fn persisted_session_installs_no_trace_upload_controller() {
     };
     let provider = Arc::new(ScriptedProvider::new(model.clone()));
     let _engine = create_session(SessionEngineConfig {
-        workspace_selection: WorkspaceSelection::Inherit,
-        approval_gate: None,
-        on_switch_to_yolo: None,
-        on_late_sent_agent_message: None,
-        semantic_edges: None,
-        cron_store: None,
-        queued_steering_probe: None,
-        should_stop_after_turn: None,
-        image_model_router: None,
-        steering_mode: None,
-        follow_up_mode: None,
         cwd: cwd.clone(),
         agent_dir: agent_dir.clone(),
-        mcp_manager: None,
         model: Some(model),
-        thinking_level: None,
         stream_fn: Some(provider.stream_fn()),
-        tools: vec![],
-        custom_system_prompt: None,
-        prompt_guidelines: vec![],
-        generic_mcp_servers: vec![],
-        allow_recursion: None,
         session_manager: Some(crate::session::manager::SessionManager::persisted(
             &cwd,
             &tmp.path().join("sessions"),
         )),
-        extra_host_handlers: None,
-        conversation_log_path: None,
-        additional_skill_paths: vec![],
-        additional_prompt_paths: vec![],
-        extra_builtin_skill_overrides: vec![],
-        rlm_subagent_host: None,
-        rlm_usage_store: None,
-        progress_note_emit: None,
-        rlm_depth: None,
-        factory_child: false,
         daemonless: true,
-        telemetry: None,
-        model_info: None,
-        on_background_work_settled: None,
-        bash_notice_wake: None,
-        kernel_ready_gate: None,
-        prewarm_ipython_kernel: None,
-        queued_goal_context_purge: None,
+        ..Default::default()
     })
     .await
     .unwrap();

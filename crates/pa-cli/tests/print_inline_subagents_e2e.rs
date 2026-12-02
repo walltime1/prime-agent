@@ -50,8 +50,8 @@ impl PrintLane {
             return explicit;
         }
         let candidate = PathBuf::from(std::env::var("HOME").map_or_else(
-            |_| "/home/ubuntu/.prime/agent/kernel-venv/bin/python".to_string(),
-            |home| format!("{home}/.prime/agent/kernel-venv/bin/python"),
+            |_| "/home/ubuntu/.toloka/agent/kernel-venv/bin/python".to_string(),
+            |home| format!("{home}/.toloka/agent/kernel-venv/bin/python"),
         ));
         assert!(
             candidate.exists(),
@@ -69,7 +69,7 @@ impl PrintLane {
         kernel_python: &Path,
         env_extra: &[(&str, &str)],
     ) -> (String, String, i32) {
-        let bin = env!("CARGO_BIN_EXE_prime-agent");
+        let bin = env!("CARGO_BIN_EXE_toloka");
         // This test explicitly selects its interpreter, which supplies the
         // checkout's skills without relying on the product's inherited env.
         let skills = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills");

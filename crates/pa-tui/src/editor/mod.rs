@@ -899,12 +899,12 @@ mod tests {
     }
 
     /// An editor completing `@` tokens over a base holding the
-    /// `prime-agent/` directory with two children beside an unrelated file.
+    /// `toloka/` directory with two children beside an unrelated file.
     fn at_editor() -> (tempfile::TempDir, Editor) {
         let base = tempfile::TempDir::new().expect("temp dir");
-        std::fs::create_dir_all(base.path().join("prime-agent")).expect("mkdir");
-        std::fs::write(base.path().join("prime-agent/a.rs"), "x").expect("write");
-        std::fs::write(base.path().join("prime-agent/b.rs"), "x").expect("write");
+        std::fs::create_dir_all(base.path().join("toloka")).expect("mkdir");
+        std::fs::write(base.path().join("toloka/a.rs"), "x").expect("write");
+        std::fs::write(base.path().join("toloka/b.rs"), "x").expect("write");
         std::fs::write(base.path().join("other.md"), "x").expect("write");
         let mut e = Editor::new();
         e.set_autocomplete_provider(Box::new(
@@ -925,47 +925,41 @@ mod tests {
 
     #[test]
     fn applying_a_directory_completion_lists_its_children() {
-        let children = Some(vec![
-            "@prime-agent/a.rs".to_string(),
-            "@prime-agent/b.rs".to_string(),
-        ]);
+        let children = Some(vec!["@toloka/a.rs".to_string(), "@toloka/b.rs".to_string()]);
         // Tab on the open menu applies the directory item.
         let (_base, mut e) = at_editor();
-        for ch in "@prime-ag".chars() {
+        for ch in "@tolo".chars() {
             e.handle_input(&ch.to_string());
         }
-        assert_eq!(
-            settled_menu(&mut e),
-            Some(vec!["@prime-agent/".to_string()])
-        );
+        assert_eq!(settled_menu(&mut e), Some(vec!["@toloka/".to_string()]));
         e.handle_input("tab");
-        assert_eq!(e.get_text(), "@prime-agent/");
+        assert_eq!(e.get_text(), "@toloka/");
         assert_eq!(settled_menu(&mut e), children);
         // Tab before the menu opens applies the single match inline.
         let (_base, mut e) = at_editor();
-        for ch in "@prime-ag".chars() {
+        for ch in "@tolo".chars() {
             e.handle_input(&ch.to_string());
         }
         e.handle_input("tab");
         assert_eq!(settled_menu(&mut e), children);
-        assert_eq!(e.get_text(), "@prime-agent/");
+        assert_eq!(e.get_text(), "@toloka/");
     }
 
     #[test]
     fn confirming_a_stale_menu_replaces_the_whole_typed_token() {
         let (_base, mut e) = at_editor();
-        for ch in "@pr".chars() {
+        for ch in "@to".chars() {
             e.handle_input(&ch.to_string());
         }
         assert!(settled_menu(&mut e).is_some());
-        // Typing on parks a refresh: the open menu still answers `@pr`.
-        for ch in "ime-ag".chars() {
+        // Typing on parks a refresh: the open menu still answers `@to`.
+        for ch in "lo".chars() {
             e.handle_input(&ch.to_string());
         }
         e.handle_input("down");
         e.handle_input("up");
         e.handle_input("enter");
-        assert_eq!(e.get_text(), "@prime-agent/");
+        assert_eq!(e.get_text(), "@toloka/");
     }
 
     #[test]
@@ -1054,7 +1048,7 @@ mod tests {
     #[test]
     fn a_slash_typed_while_the_search_runs_lists_the_children() {
         let (_base, mut e) = at_editor();
-        for ch in "@prime-agent".chars() {
+        for ch in "@toloka".chars() {
             e.handle_input(&ch.to_string());
         }
         e.materialize_autocomplete();
@@ -1065,10 +1059,7 @@ mod tests {
         e.handle_input("/");
         assert_eq!(
             settled_menu(&mut e),
-            Some(vec![
-                "@prime-agent/a.rs".to_string(),
-                "@prime-agent/b.rs".to_string(),
-            ])
+            Some(vec!["@toloka/a.rs".to_string(), "@toloka/b.rs".to_string(),])
         );
     }
 

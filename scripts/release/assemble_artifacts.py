@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Assemble prime-agent release tarballs (Rust rewrite).
+"""Assemble toloka release tarballs (Rust rewrite).
 
-Mirrors the TS release pipeline (`~/prime-agent/scripts/assemble-release-archives.mjs`)
+Mirrors the TS release pipeline (`~/toloka/scripts/assemble-release-archives.mjs`)
 for the Rust workspace: stage the release binary plus the bundled kernel runtime,
 skills, docs, and license metadata into a scratch tree, pack a deterministic
 tarball with files at the tarball root, and emit `SHA256SUMS` plus a
@@ -24,8 +24,8 @@ one resolved commit per run; offline builds use
 
 `--binary` defaults to `<repo>/target/<target>/release/<binary-name>` (cross
 builds) and falls back to `<repo>/target/release/<binary-name>` (host builds),
-where the binary name is `prime-agent.exe` for the Windows MSVC target and
-`prime-agent` everywhere else (`binary_name_for_target`).
+where the binary name is `toloka.exe` for the Windows MSVC target and
+`toloka` everywhere else (`binary_name_for_target`).
 `--runtime-dir` defaults to `<repo>/prime-agent-runtime` (the vendored sidecar
 from the kernel-packaging lane).
 Every archive includes a `package.json` version manifest beside the binary
@@ -36,11 +36,11 @@ given, that manifest's `version` is
 was built from via `--version`; the manifest records the commit too. The
 archive name keeps the bare `<version>` so rolling releases overwrite assets.
 
-Archive naming: `prime-agent-<version>-<platform-alias>.tar.gz` (TS
+Archive naming: `toloka-<version>-<platform-alias>.tar.gz` (TS
 `assemble-release-archives.mjs` parity, e.g.
-`prime-agent-0.1.0-linux-x64.tar.gz`) — the name the update flow's channel
+`toloka-0.1.0-linux-x64.tar.gz`) — the name the update flow's channel
 manifest requires: `pa-core::update::release` keeps a row only when its `file`
-is exactly `prime-agent-<version>-<platform>.tar.gz`, and the promoted
+is exactly `toloka-<version>-<platform>.tar.gz`, and the promoted
 latest.json/beta.json reference these assets verbatim. The target triple stays
 in the manifest entry's `target` field (provenance, SBOM keying).
 """
@@ -67,9 +67,9 @@ from native_compat import stage_native_compat
 # Tarball-root payload order mirrors the TS `binaryAssets` list so the
 # installer lane can extract both distributions identically. The binary
 # entry name is platform-dependent (`binary_name_for_target`: the MSVC
-# build ships `prime-agent.exe`), so the list names the binary slot via
+# build ships `toloka.exe`), so the list names the binary slot via
 # the placeholder resolved in `main`/`stage_tree`.
-BINARY_PLACEHOLDER = "prime-agent"
+BINARY_PLACEHOLDER = "toloka"
 # The licenses of every crate linked into the binary (`write_third_party_notices`).
 THIRD_PARTY_NOTICES = "THIRD-PARTY-NOTICES.txt"
 # Terminal control characters (C0 except tab and newline, DEL, C1): crate
@@ -91,13 +91,13 @@ STAGED_ENTRIES = [
 
 
 def binary_name_for_target(target: str) -> str:
-    """The staged binary name for `target`: `prime-agent.exe` on the MSVC
+    """The staged binary name for `target`: `toloka.exe` on the MSVC
     Windows target (the name Cargo's linker emits and the installer's
-    `.exe`-aware layout expects), `prime-agent` everywhere else.
+    `.exe`-aware layout expects), `toloka` everywhere else.
     """
     if "-windows-" in target:
-        return "prime-agent.exe"
-    return "prime-agent"
+        return "toloka.exe"
+    return "toloka"
 
 # Shipped-content policy: what the installed tree carries beyond the binary.
 #
@@ -137,7 +137,7 @@ TARGET_ALIASES = {
 
 VERSION_RE = re.compile(r"^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$")
 
-# Split-debug decoder sidecars (prime-agent-*.debug / *.debug.gz) are release
+# Split-debug decoder sidecars (toloka-*.debug / *.debug.gz) are release
 # assets for offline symbolication, NEVER install payload: the installer and
 # the update channel extract the tarball verbatim, so a decoder inside it
 # would ship DWARF bytes to every install. release.yml uploads the decoder
@@ -246,7 +246,7 @@ def continuous_version(version: str, sha: str) -> str:
 
     The bare `--version` keeps the archive/asset names stable (the rolling
     release overwrites same-named assets); only the binary's runtime version
-    manifest carries the commit, so `prime-agent --version` reports exactly
+    manifest carries the commit, so `toloka --version` reports exactly
     what was built.
     """
     stamped = f"{version}-{CONTINUOUS_SUFFIX}.{sha.lower()}"
@@ -300,7 +300,7 @@ def write_third_party_notices(repo_root: Path, target: str, out: Path) -> None:
     """
     accepted = deny_allowed_licenses(repo_root / "deny.toml")
     template = Path(__file__).resolve().parent / "third-party-notices.hbs"
-    with tempfile.TemporaryDirectory(prefix="prime-agent-about-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="toloka-about-") as tmp:
         config = Path(tmp) / "about.toml"
         config.write_text(
             f"accepted = {json.dumps(accepted)}\n"
@@ -392,11 +392,11 @@ def stage_tree(staging: Path, args: argparse.Namespace, stamped_version: str | N
     payload = [binary_name if entry == BINARY_PLACEHOLDER else entry
                for entry in STAGED_ENTRIES]
     manifest = {
-        "name": "prime-agent",
+        "name": "toloka",
         "version": stamped_version or args.version,
-        "description": "Prime Agent: the RLM coding agent (Rust build)",
-        "bin": {"prime-agent": binary_name},
-        "piConfig": {"name": "prime-agent", "configDir": ".prime/agent"},
+        "description": "Toloka: the RLM coding agent (Rust build)",
+        "bin": {"toloka": binary_name},
+        "piConfig": {"name": "toloka", "configDir": ".toloka/agent"},
     }
     if stamped_version is not None:
         manifest["commit"] = args.sha
@@ -433,7 +433,7 @@ def _deterministic_member(member: tarfile.TarInfo) -> tarfile.TarInfo:
     member.mtime = 0
     if member.isdir():
         member.mode = 0o755
-    elif member.name == "prime-agent" or member.name == "prime-agent.exe":
+    elif member.name == "toloka" or member.name == "toloka.exe":
         member.mode = 0o755
     else:
         member.mode = 0o644
@@ -494,13 +494,13 @@ def decoder_facts(args: argparse.Namespace) -> dict | None:
                  "--decoder from split_debug.py")
         if debug_sections(resolve_binary(args)):
             fail(f"Linux shipped ELF still has DWARF: {args.binary}")
-        expected = f"prime-agent-{args.version}-{TARGET_ALIASES[args.target]}.debug.gz"
+        expected = f"toloka-{args.version}-{TARGET_ALIASES[args.target]}.debug.gz"
         decoder = args.decoder
         if decoder.name != expected or not decoder.is_file():
             fail(f"missing required Linux decoder {expected}")
         binary = resolve_binary(args)
-        with tempfile.TemporaryDirectory(prefix="prime-agent-decoder-") as tmp:
-            uncompressed = Path(tmp) / "prime-agent.debug"
+        with tempfile.TemporaryDirectory(prefix="toloka-decoder-") as tmp:
+            uncompressed = Path(tmp) / "toloka.debug"
             try:
                 with gzip.open(decoder, "rb") as src, uncompressed.open("wb") as dst:
                     shutil.copyfileobj(src, dst)
@@ -530,11 +530,11 @@ def main() -> int:
     decoder = decoder_facts(args)
     out_dir = (args.out_dir or args.repo_root / "target" / "release" / "dist").resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
-    staging = Path(tempfile.mkdtemp(prefix="prime-agent-archive-"))
+    staging = Path(tempfile.mkdtemp(prefix="toloka-archive-"))
     try:
         facts = stage_tree(staging, args, stamped_version)
         archive_name = (
-            f"prime-agent-{args.version}-{TARGET_ALIASES[args.target]}.tar.gz"
+            f"toloka-{args.version}-{TARGET_ALIASES[args.target]}.tar.gz"
         )
         archive_path = out_dir / archive_name
         pack_tarball(staging, archive_path, facts["payload"])

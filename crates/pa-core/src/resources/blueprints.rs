@@ -1,5 +1,5 @@
 //! Agent blueprints: reusable launchable agent definitions kept as Markdown files with YAML
-//! frontmatter, `<agent dir>/agents/<name>.md` (global) and `<cwd>/.prime/agent/agents/<name>.md`
+//! frontmatter, `<agent dir>/agents/<name>.md` (global) and `<cwd>/.toloka/agent/agents/<name>.md`
 //! (project, wins over global). The keys follow the `.claude/agents/*.md` convention; the body is
 //! the role instructions appended to the session system prompt.
 
@@ -145,7 +145,7 @@ pub fn format_blueprint_list(cwd: &Path, agent_dir: &Path) -> String {
             Err(error) => format!("- {name}: unreadable ({error})"),
         });
     format!(
-        "Agent blueprints (launch with prime-agent --agent <name>):\n{}",
+        "Agent blueprints (launch with toloka --agent <name>):\n{}",
         lines.collect::<Vec<_>>().join("\n")
     )
 }
@@ -314,7 +314,7 @@ mod tests {
         );
         assert_eq!(
             format_blueprint_list(tmp.path(), &agent_dir),
-            "Agent blueprints (launch with prime-agent --agent <name>):\n\
+            "Agent blueprints (launch with toloka --agent <name>):\n\
              - trader: Watches: the book"
         );
         let error = save_blueprint(&agent_dir, &blueprint, false).unwrap_err();

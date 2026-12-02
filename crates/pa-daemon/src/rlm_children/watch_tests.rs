@@ -1675,7 +1675,7 @@ async fn a_cancelled_child_keeps_its_display_running_through_the_watcher_settle(
 }
 
 /// The decision spawn resolves its model from the child's eventual cwd,
-/// never the parent's: project-scoped settings (`<cwd>/.prime/agent/settings.json`)
+/// never the parent's: project-scoped settings (`<cwd>/.toloka/agent/settings.json`)
 /// can name a different `decisionModel` in the two directories, and the
 /// child's engine reads its own cwd — the admission must agree.
 #[tokio::test]
@@ -1685,8 +1685,8 @@ async fn a_decision_spawn_resolves_the_model_from_the_child_cwd() {
     let parent_cwd = tmp.path().join("parent");
     let child_cwd = tmp.path().join("child");
     std::fs::create_dir_all(&agent_dir).unwrap();
-    std::fs::create_dir_all(parent_cwd.join(".prime/agent")).unwrap();
-    std::fs::create_dir_all(child_cwd.join(".prime/agent")).unwrap();
+    std::fs::create_dir_all(parent_cwd.join(".toloka/agent")).unwrap();
+    std::fs::create_dir_all(child_cwd.join(".toloka/agent")).unwrap();
     std::fs::write(
         agent_dir.join("models.json"),
         r#"{ "providers": { "fixture-decisions": {
@@ -1699,12 +1699,12 @@ async fn a_decision_spawn_resolves_the_model_from_the_child_cwd() {
     )
     .unwrap();
     std::fs::write(
-        parent_cwd.join(".prime/agent/settings.json"),
+        parent_cwd.join(".toloka/agent/settings.json"),
         json!({ "decisionModel": "fixture-decisions/parent-model" }).to_string(),
     )
     .unwrap();
     std::fs::write(
-        child_cwd.join(".prime/agent/settings.json"),
+        child_cwd.join(".toloka/agent/settings.json"),
         json!({ "decisionModel": "fixture-decisions/child-model" }).to_string(),
     )
     .unwrap();

@@ -24,7 +24,7 @@ DAY_SECONDS = 24 * 60 * 60
 
 DISCUSSIONS_QUERY = """
 query($first: Int, $last: Int, $after: String) {
-  repository(owner: "PrimeIntellect-ai", name: "prime-agent") {
+  repository(owner: "PrimeIntellect-ai", name: "toloka") {
     discussions(first: $first, last: $last, after: $after,
                 orderBy: {field: CREATED_AT, direction: ASC}) {
       edges {
@@ -397,7 +397,7 @@ def test_notification(number: int, send: bool) -> None:
             payload={
                 "query": """
                     query($number: Int!) {
-                      repository(owner: "PrimeIntellect-ai", name: "prime-agent") {
+                      repository(owner: "PrimeIntellect-ai", name: "toloka") {
                         discussion(number: $number) {
                           id number title author { login } category { name }
                         }

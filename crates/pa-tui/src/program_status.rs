@@ -12,7 +12,7 @@
 use std::io::Write;
 
 /// The app key every report repeats (each report replaces its record).
-const APP: &str = "prime-agent";
+const APP: &str = "toloka";
 
 /// The protocol's cap on a report's decoded `msg`.
 const MESSAGE_MAX_BYTES: usize = 2048;
@@ -229,13 +229,13 @@ mod tests {
         use base64::Engine;
         assert_eq!(
             sequence("done", " fix\tlogin\n"),
-            "\x1b]7501;state=done:app=prime-agent:msg=Zml4IGxvZ2lu\x1b\\"
+            "\x1b]7501;state=done:app=toloka:msg=Zml4IGxvZ2lu\x1b\\"
         );
         // One ASCII byte ahead of two-byte characters puts the cap mid-character.
         let long = format!("a{}", "\u{e9}".repeat(MESSAGE_MAX_BYTES));
         let encoded = sequence("done", &long);
         let msg = encoded
-            .strip_prefix("\x1b]7501;state=done:app=prime-agent:msg=")
+            .strip_prefix("\x1b]7501;state=done:app=toloka:msg=")
             .and_then(|rest| rest.strip_suffix("\x1b\\"))
             .unwrap();
         let decoded = base64::engine::general_purpose::STANDARD

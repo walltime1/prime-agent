@@ -17,7 +17,7 @@
 #                   runners hard.
 #
 # Job graph:
-#   build  — release prime-agent + pa-perf once, uploaded as one artifact
+#   build  — release toloka + pa-perf once, uploaded as one artifact
 #            (every bench leg downloads the same bytes).
 #   bench  — one matrix leg per corpus profile: generate the corpus
 #            (cold + warm), bootstrap the kernel venv (the same prep
@@ -77,13 +77,13 @@ jobs:
           cache-on-failure: true
           save-if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') }}
       - name: Build (release, locked)
-        run: cargo build --release --locked -p pa-cli --bin prime-agent -p pa-perf --bin pa-perf
+        run: cargo build --release --locked -p pa-cli --bin toloka -p pa-perf --bin pa-perf
       - name: Upload the binaries
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: perf-bins
           path: |
-            target/release/prime-agent
+            target/release/toloka
             target/release/pa-perf
           if-no-files-found: error
 
@@ -109,7 +109,7 @@ jobs:
       - name: Stage the binaries
         run: |
           set -euo pipefail
-          install -Dm755 bins/prime-agent "$HOME/.local/bin/prime-agent"
+          install -Dm755 bins/toloka "$HOME/.local/bin/toloka"
           install -Dm755 bins/pa-perf "$HOME/.local/bin/pa-perf"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - name: Install uv (the kernel venv bootstrap below uses it)
@@ -127,7 +127,7 @@ jobs:
       - name: Bootstrap the kernel venv
         env:
           PI_PACKAGE_DIR: ${{ github.workspace }}
-        run: prime-agent --prime-agent-bootstrap
+        run: toloka --prime-agent-bootstrap
       # One driver call: pa-perf run generates the cold and warm corpora,
       # routes every scenario to the corpus state it needs, and writes one
       # result JSON per scenario into <out>/results/.
@@ -137,7 +137,7 @@ jobs:
         run: |
           set -euo pipefail
           pa-perf run \
-            --binary "$HOME/.local/bin/prime-agent" \
+            --binary "$HOME/.local/bin/toloka" \
             --profile ${{ matrix.profile }} \
             --out "$RUNNER_TEMP/perf" \
             --runs 10

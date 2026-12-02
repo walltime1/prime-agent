@@ -192,7 +192,7 @@ fn parse_machine(dir: &Path, text: &str) -> Result<Machine, Vec<Diagnostic>> {
                 MACHINE_FILE,
                 "format",
                 format!(
-                    "format {newer} is newer than this Prime Agent reads (format {FORMAT_VERSION}); update Prime Agent"
+                    "format {newer} is newer than this Toloka reads (format {FORMAT_VERSION}); update Toloka"
                 ),
             )]);
         }

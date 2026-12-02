@@ -179,7 +179,7 @@ pub enum AcpSessionUpdate {
         #[serde(rename = "_meta", skip_serializing_if = "Option::is_none")]
         meta: Option<Value>,
     },
-    /// Namespaced prime-agent state (compaction, quiescence, ...).
+    /// Namespaced toloka state (compaction, quiescence, ...).
     #[serde(rename = "session_info_update")]
     SessionInfoUpdate {
         #[serde(rename = "_meta")]
@@ -457,8 +457,8 @@ pub fn initialize_result(product_version: &str) -> InitializeResult {
             },
         },
         agent_info: AgentInfo {
-            name: "prime-agent".to_string(),
-            title: "Prime Agent".to_string(),
+            name: "toloka".to_string(),
+            title: "Toloka".to_string(),
             version: product_version.to_string(),
         },
         meta: {
@@ -488,7 +488,7 @@ mod tests {
                     "mcpCapabilities": { "http": true },
                     "sessionCapabilities": { "close": {}, "list": {} },
                 },
-                "agentInfo": { "name": "prime-agent", "title": "Prime Agent", "version": "9.9.9" },
+                "agentInfo": { "name": "toloka", "title": "Toloka", "version": "9.9.9" },
                 "_meta": {
                     "ai.primeintellect.prime-agent": {},
                     "steering": { "supported": true },

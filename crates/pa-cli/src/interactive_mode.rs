@@ -132,7 +132,7 @@ pub fn run_interactive_mode(options: &RunOptions) -> Result<i32> {
             .track(&client);
             flush_startup_telemetry(client)
         });
-        // `prime-agent agents` and bare `--resume` open the agents view
+        // `toloka agents` and bare `--resume` open the agents view
         // (TS `agentsViewRequested`); the view then opens sessions, and a
         // session exits back into the view until the user exits it. TS gates
         // the explicit `agents` request on completed onboarding (a fresh

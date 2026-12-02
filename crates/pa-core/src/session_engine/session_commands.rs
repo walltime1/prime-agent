@@ -500,7 +500,7 @@ async fn execute_agent_save(
     };
     let path = crate::resources::blueprints::save_blueprint(agent_dir, &blueprint, overwrite)?;
     let text = format!(
-        "Saved agent blueprint '{name}' to {}. Launch it with prime-agent --agent {name}.",
+        "Saved agent blueprint '{name}' to {}. Launch it with toloka --agent {name}.",
         path.display()
     );
     execution.push_message(slash_command_result(

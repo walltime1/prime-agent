@@ -316,7 +316,7 @@ fn pipe_name(path: &Path) -> Result<String> {
         .with_context(|| format!("pipe name is not UTF-8: {}", absolute.display()))?
         .to_ascii_lowercase();
     Ok(format!(
-        r"\\.\pipe\prime-agent-explicit-{:016x}",
+        r"\\.\pipe\toloka-explicit-{:016x}",
         fnv1a64(&normalized)
     ))
 }
@@ -537,17 +537,17 @@ mod pipe_name_tests {
 
     #[test]
     fn pipe_namespace_names_pass_through_unchanged() {
-        let fixed = Path::new(r"\\.\pipe\prime-agent-daemon");
-        assert_eq!(pipe_name(fixed).unwrap(), r"\\.\pipe\prime-agent-daemon");
-        let worker = Path::new(r"\\.\pipe\prime-agent-worker-abc123-0123456789ab");
+        let fixed = Path::new(r"\\.\pipe\toloka-daemon");
+        assert_eq!(pipe_name(fixed).unwrap(), r"\\.\pipe\toloka-daemon");
+        let worker = Path::new(r"\\.\pipe\toloka-worker-abc123-0123456789ab");
         assert_eq!(
             pipe_name(worker).unwrap(),
-            r"\\.\pipe\prime-agent-worker-abc123-0123456789ab"
+            r"\\.\pipe\toloka-worker-abc123-0123456789ab"
         );
-        let upper = Path::new(r"\\.\PIPE\prime-agent-daemon");
-        assert_eq!(pipe_name(upper).unwrap(), r"\\.\PIPE\prime-agent-daemon");
-        let remote = Path::new(r"\\fileserver\pipe\prime-agent");
-        assert_eq!(pipe_name(remote).unwrap(), r"\\fileserver\pipe\prime-agent");
+        let upper = Path::new(r"\\.\PIPE\toloka-daemon");
+        assert_eq!(pipe_name(upper).unwrap(), r"\\.\PIPE\toloka-daemon");
+        let remote = Path::new(r"\\fileserver\pipe\toloka");
+        assert_eq!(pipe_name(remote).unwrap(), r"\\fileserver\pipe\toloka");
     }
 
     #[test]
@@ -561,7 +561,7 @@ mod pipe_name_tests {
         let a = pipe_name(Path::new(r"C:\Temp\daemon.sock")).expect("derives");
         let b = pipe_name(Path::new(r"c:\temp\DAEMON.SOCK")).expect("derives");
         assert_eq!(a, b, "case is normalized before hashing");
-        assert!(a.starts_with(r"\\.\pipe\prime-agent-explicit-"), "{a}");
+        assert!(a.starts_with(r"\\.\pipe\toloka-explicit-"), "{a}");
         let other = pipe_name(Path::new(r"C:\Temp\other\daemon.sock")).expect("derives");
         assert_ne!(a, other, "distinct paths derive distinct pipes");
     }
@@ -586,10 +586,7 @@ mod pipe_name_tests {
             here, elsewhere,
             "the same relative name derives per working directory"
         );
-        assert!(
-            here.starts_with(r"\\.\pipe\prime-agent-explicit-"),
-            "{here}"
-        );
+        assert!(here.starts_with(r"\\.\pipe\toloka-explicit-"), "{here}");
     }
 
     /// Restores the process working directory on scope exit (including panics).

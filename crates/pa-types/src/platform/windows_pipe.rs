@@ -210,7 +210,7 @@ mod tests {
     /// collide in the global `\.\pipe\` namespace).
     fn test_pipe(tag: &str) -> PathBuf {
         PathBuf::from(format!(
-            r"\\.\pipe\prime-agent-pa-types-test-{}-{tag}",
+            r"\\.\pipe\toloka-pa-types-test-{}-{tag}",
             std::process::id()
         ))
     }

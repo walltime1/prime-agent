@@ -109,11 +109,11 @@ jobs:
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
         with:
           key: windows-tui-battery
-      # The binary the battery boots is `CARGO_BIN_EXE_prime-agent` - the
+      # The binary the battery boots is `CARGO_BIN_EXE_toloka` - the
       # same commit's fresh build. The explicit step names the freshly
       # built binary and warms the test run's build.
       - name: Build the binary the battery boots (locked)
-        run: cargo build --locked -p pa-cli --bin prime-agent
+        run: cargo build --locked -p pa-cli --bin toloka
       # Console VT setup/restore; redirected CI stdout can take the no-op branch.
       - name: The Windows console mode regression
         shell: bash
@@ -253,7 +253,7 @@ jobs:
           }
           $launcherExit = 0
           try {
-            & (Join-Path $HOME '.local\bin\prime-agent.cmd') --version
+            & (Join-Path $HOME '.local\bin\toloka.cmd') --version
             $launcherExit = $LASTEXITCODE
             Write-Output "RAW_ONE_LINER: launcher --version exit $launcherExit"
             if ($launcherExit -ne 0) { $installExit = 1 }
