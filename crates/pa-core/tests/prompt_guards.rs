@@ -414,12 +414,19 @@ fn settings_gated_bundled_skills() -> BTreeSet<String> {
     ["websearch".to_string()].into_iter().collect()
 }
 
+/// Fork-only bundled skills with a class-based API (`WorldModel`), not a callable module: the
+/// prompt documents them only through the dynamic skills inventory, never as core API surface.
+fn inventory_documented_bundled_skills() -> BTreeSet<String> {
+    ["world-model".to_string()].into_iter().collect()
+}
+
 /// (import name, public functions) for every bundled Python skill that is
-/// always available (auth-gated integrations and the conditionally-available
-/// websearch skill excluded).
+/// always available (auth-gated integrations, the conditionally-available
+/// websearch skill, and inventory-documented skills excluded).
 fn bundled_python_skills() -> Vec<(String, Vec<String>)> {
     let gated = auth_gated_bundled_skills();
     let settings_gated = settings_gated_bundled_skills();
+    let inventory_documented = inventory_documented_bundled_skills();
     sorted_bundled_skills()
         .into_iter()
         .filter(|skill| {
@@ -429,6 +436,7 @@ fn bundled_python_skills() -> Vec<(String, Vec<String>)> {
                 .is_none_or(|python| !gated.contains(&python.import_name))
         })
         .filter(|skill| !settings_gated.contains(&skill.name))
+        .filter(|skill| !inventory_documented.contains(&skill.name))
         .filter_map(|skill| {
             let python = skill.python?;
             let mut functions = python_skill_functions(&python.package_path)
@@ -632,8 +640,8 @@ fn bounded_await_contract_renders_in_daemon_and_daemonless_sessions() {
 }
 
 /// The generic mcp skill loads through the normal markdown discovery and renders in the
-/// `<available_skills>` inventory exactly like any other markdown skill: the `[skill name
-/// location]`-style XML the TS `formatSkillsForPrompt` emits, without a `python_import` line.
+/// `<available_skills>` inventory as a one-line `[markdown]` entry, without a python import tag;
+/// the Python skills the core layer documents stay out of the default inventory.
 #[test]
 fn generic_mcp_skill_renders_in_the_prompt_inventory() {
     let skills = sorted_bundled_skills();
@@ -650,24 +658,95 @@ fn generic_mcp_skill_renders_in_the_prompt_inventory() {
         })
         .map(|segment| segment.text.clone())
         .expect("the skills inventory segment renders");
-    assert!(inventory.contains("<name>mcp</name>"));
-    assert!(inventory.contains("<type>markdown</type>"));
-    let mcp_block_start = inventory
-        .find("<name>mcp</name>")
-        .expect("the mcp skill block");
-    let mcp_block_end = inventory[mcp_block_start..]
-        .find("</skill>")
-        .map_or(inventory.len(), |end| mcp_block_start + end);
-    let mcp_block = &inventory[mcp_block_start..mcp_block_end];
     assert!(
-        !mcp_block.contains("python_import"),
-        "a markdown skill never carries a python_import line"
+        inventory.contains("<name>mcp</name>"),
+        "the mcp skill renders in the inventory: {inventory}"
+    );
+    assert!(
+        inventory.contains("<type>markdown</type>"),
+        "a markdown skill carries the markdown tag: {inventory}"
+    );
+    assert!(
+        !inventory.contains("<name>edit</name>"),
+        "the core layer documents `edit`, so the default inventory omits it"
     );
     options.generic_mcp_servers = vec!["notion".into()];
     let second = system_prompt_breakdown(&options);
     assert!(second
         .assembled
         .contains("await mcp.list_tools(\"notion\")"));
+}
+
+/// Many markdown skills collapse into the cluster-name index, and that index is dynamic-tail
+/// content: the cached prefix stays byte-identical to a session with few skills, the static
+/// layers document `rlm.skills.*` without carrying any cluster line, and the cluster line is
+/// smaller than the one-line-per-skill entries it replaces.
+#[test]
+fn clustered_skill_inventory_stays_in_the_dynamic_tail() {
+    use pa_core::skills::{create_synthetic_source_info, Skill, SkillKind, SourceScope};
+
+    let markdown_skill = |name: String| Skill {
+        description: format!("Does {name} for a specific research task"),
+        file_path: format!("/skills/{name}/SKILL.md").into(),
+        base_dir: format!("/skills/{name}").into(),
+        source_info: create_synthetic_source_info("/skills", "user", SourceScope::User, None),
+        disable_model_invocation: false,
+        kind: SkillKind::Markdown,
+        python: None,
+        category: None,
+        tags: Vec::new(),
+        name,
+    };
+    let many: Vec<Skill> = (0..20)
+        .map(|index| markdown_skill(format!("oleafly-skill-{index:02}")))
+        .collect();
+    let settings = default_settings();
+    let resources = LoadedResources::default();
+    let few_skills = sorted_bundled_skills();
+    let few = system_prompt_breakdown(&session_options(&settings, &resources, &few_skills));
+    let mut with_many = sorted_bundled_skills();
+    with_many.extend(many.clone());
+    let clustered = system_prompt_breakdown(&session_options(&settings, &resources, &with_many));
+
+    assert_eq!(few.cached_prefix_len, clustered.cached_prefix_len);
+    assert_eq!(
+        &few.assembled[..few.cached_prefix_len],
+        &clustered.assembled[..clustered.cached_prefix_len]
+    );
+    let inventory = clustered
+        .segments
+        .iter()
+        .find(|segment| segment.name == "skills-inventory")
+        .expect("the skills inventory segment renders");
+    assert_eq!(inventory.kind, SegmentKind::Dynamic);
+    let cluster_line = inventory
+        .text
+        .lines()
+        .find(|line| line.starts_with("- oleafly (20): "))
+        .expect("the oleafly cluster line renders");
+    assert!(cluster_line.starts_with("- oleafly (20): oleafly-skill-00, oleafly-skill-01, "));
+    assert!(inventory.text.contains("`await rlm.skills.search(query)`"));
+    let flat_len: usize = many
+        .iter()
+        .map(|skill| skill.name.len() + skill.description.len() + skill.file_path.as_os_str().len())
+        .sum();
+    assert!(
+        cluster_line.len() < flat_len,
+        "the cluster line must be smaller than the one-line entries it replaces"
+    );
+
+    for (name, text) in [("core", CORE_LAYER), ("usage", USAGE_LAYER)] {
+        assert!(
+            !text.contains("- oleafly ("),
+            "static layer {name} carries a per-session cluster line"
+        );
+    }
+    for token in ["rlm.skills.search", "rlm.skills.list", "rlm.skills.read"] {
+        assert!(
+            CORE_LAYER.contains(token),
+            "the core layer documents {token}"
+        );
+    }
 }
 
 // Async turn discipline

@@ -7256,8 +7256,8 @@ route = { on = "verdict.decision", approve = "ship", rework = "plan" }
   runs a library machine directly without creating a harness entry; a
   machine that exists but is broken names its errors
   instead of pretending the name is unknown. The bundled seeds are
-  `builder`, `pr-manager`, and `review-sweep`; the worked examples above
-  derive from their shapes.
+  `builder`, `discovery-loop`, `pr-manager`, and `review-sweep`; the worked
+  examples above derive from their shapes.
 - The TUI machines page lists every library machine (MACHINE.md files and
   machine directories, with their source) and nests every session's
   active runs under their machine, machines with a live run first, like

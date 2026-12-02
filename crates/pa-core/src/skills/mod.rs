@@ -1,11 +1,14 @@
 //! Skill discovery, validation, and prompt formatting.
 
+mod clusters;
 pub mod diagnostics;
 pub mod discovery;
 pub mod frontmatter;
+mod index;
 pub mod loader;
 pub mod prompt_templates;
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use serde::Serialize;
@@ -17,6 +20,7 @@ pub const MAX_DESCRIPTION_LENGTH: usize = 1024;
 
 pub use diagnostics::{ResourceCollision, ResourceDiagnostic};
 pub use discovery::load_skills_from_dir;
+pub(crate) use index::SkillIndex;
 pub use loader::{load_skills, LoadSkillsOptions, LoadSkillsResult};
 pub use pa_types::slash_commands::parse_slash_command;
 pub use prompt_templates::{
@@ -96,6 +100,13 @@ pub struct Skill {
     pub disable_model_invocation: bool,
     pub kind: SkillKind,
     pub python: Option<SkillPythonMetadata>,
+    /// Optional frontmatter `category:`, the first key the skill clusters by.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub category: Option<String>,
+    /// Optional frontmatter `tags:`: the first tag is the second clustering key, all of them
+    /// feed `rlm.skills.search`.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, PartialEq)]
@@ -203,47 +214,27 @@ pub(crate) fn validate_description(description: &str) -> Vec<String> {
 pub(crate) use validate_description as validate_skill_description;
 pub(crate) use validate_name as validate_skill_name;
 
-/// Format skills for a system prompt (Agent Skills XML standard); skills
-/// with `disable-model-invocation` are excluded.
-#[must_use]
-pub fn format_skills_for_prompt(skills: &[Skill]) -> String {
-    let visible: Vec<&Skill> = skills
-        .iter()
-        .filter(|skill| !skill.disable_model_invocation)
-        .collect();
-    if visible.is_empty() {
-        return String::new();
+/// Longest one-line summary `rlm.skills` rows carry; `SKILL.md` holds the full text.
+/// The XML inventory below keeps the full description; this cap is only for the
+/// local `rlm.skills` registry rows (`skills_host`) that share [`prompt_summary`].
+const MAX_PROMPT_SKILL_DESCRIPTION_CHARS: usize = 160;
+
+/// Visible-skill count above which the inventory clusters its markdown skills.
+const CLUSTERED_INVENTORY_THRESHOLD: usize = 15;
+
+/// One-line, length-capped form of a skill description (`rlm.skills` rows share it).
+pub(crate) fn prompt_summary(description: &str) -> String {
+    let description = description.split_whitespace().collect::<Vec<_>>().join(" ");
+    if description.chars().count() <= MAX_PROMPT_SKILL_DESCRIPTION_CHARS {
+        return description;
     }
-    let mut lines = vec![
-        "\n\nThe following skills provide specialized instructions for specific tasks.".to_string(),
-        "Use python_repl to inspect a skill's file when the task matches its description.".to_string(),
-        "Skills with a python_import are prepared in the persistent Python kernel when available and can be called directly by that import name.".to_string(),
-        "When a skill file references a relative path, resolve it against the skill directory (parent of SKILL.md / dirname of the path) and use that absolute path in tool commands.".to_string(),
-        String::new(),
-        "<available_skills>".to_string(),
-    ];
-    for skill in visible {
-        lines.push("  <skill>".to_string());
-        lines.push(format!("    <name>{}</name>", escape_xml(&skill.name)));
-        lines.push(format!("    <type>{}</type>", skill.kind_label()));
-        if let Some(python) = &skill.python {
-            lines.push(format!(
-                "    <python_import>{}</python_import>",
-                escape_xml(&python.import_name)
-            ));
-        }
-        lines.push(format!(
-            "    <description>{}</description>",
-            escape_xml(&skill.description)
-        ));
-        lines.push(format!(
-            "    <location>{}</location>",
-            escape_xml(&skill.file_path.display().to_string())
-        ));
-        lines.push("  </skill>".to_string());
-    }
-    lines.push("</available_skills>".to_string());
-    lines.join("\n")
+    let budget = MAX_PROMPT_SKILL_DESCRIPTION_CHARS - 3;
+    let cut: String = description.chars().take(budget + 1).collect();
+    let head = match cut.rsplit_once(' ') {
+        Some((head, _)) if !head.is_empty() => head.to_string(),
+        _ => cut.chars().take(budget).collect(),
+    };
+    format!("{head}...")
 }
 
 pub(crate) fn escape_xml(value: &str) -> String {
@@ -253,6 +244,92 @@ pub(crate) fn escape_xml(value: &str) -> String {
         .replace('>', "&gt;")
         .replace('"', "&quot;")
         .replace('\'', "&apos;")
+}
+
+/// One skill as an Agent Skills XML block (the inline form the prompt inventory keeps).
+fn skill_inventory_lines(skill: &Skill) -> Vec<String> {
+    let mut lines = vec![
+        "  <skill>".to_string(),
+        format!("    <name>{}</name>", escape_xml(&skill.name)),
+        format!("    <type>{}</type>", skill.kind_label()),
+    ];
+    if let Some(python) = &skill.python {
+        lines.push(format!(
+            "    <python_import>{}</python_import>",
+            escape_xml(&python.import_name)
+        ));
+    }
+    lines.push(format!(
+        "    <description>{}</description>",
+        escape_xml(&skill.description)
+    ));
+    lines.push(format!(
+        "    <location>{}</location>",
+        escape_xml(&skill.file_path.display().to_string())
+    ));
+    lines.push("  </skill>".to_string());
+    lines
+}
+
+/// `- <cluster> (<count>): name-1, name-2` lines, clusters alphabetical with `general` last.
+fn cluster_index_lines(grouped: &[&Skill]) -> Vec<String> {
+    let mut members: BTreeMap<String, Vec<&str>> = BTreeMap::new();
+    for (skill, cluster) in grouped.iter().zip(clusters::assign_clusters(grouped)) {
+        members.entry(cluster).or_default().push(&skill.name);
+    }
+    let mut members: Vec<(String, Vec<&str>)> = members.into_iter().collect();
+    members.sort_by(|(left, _), (right, _)| {
+        clusters::cluster_order_key(left).cmp(&clusters::cluster_order_key(right))
+    });
+    members
+        .into_iter()
+        .map(|(cluster, mut names)| {
+            names.sort_unstable();
+            format!("- {cluster} ({}): {}", names.len(), names.join(", "))
+        })
+        .collect()
+}
+
+/// Format skills for a system prompt (Agent Skills XML standard); skills
+/// with `disable-model-invocation` are excluded. Up to
+/// [`CLUSTERED_INVENTORY_THRESHOLD`] skills list every visible skill as an XML
+/// block. Above it, Python and project-scoped skills keep their XML blocks and
+/// the remaining markdown skills collapse into a passive cluster-name index
+/// that `rlm.skills` resolves on demand.
+#[must_use]
+pub fn format_skills_for_prompt(skills: &[Skill]) -> String {
+    let visible: Vec<&Skill> = skills
+        .iter()
+        .filter(|skill| !skill.disable_model_invocation)
+        .collect();
+    if visible.is_empty() {
+        return String::new();
+    }
+    let (inline, grouped): (Vec<&Skill>, Vec<&Skill>) =
+        if visible.len() > CLUSTERED_INVENTORY_THRESHOLD {
+            visible
+                .into_iter()
+                .partition(|skill| clusters::is_inline_skill(skill))
+        } else {
+            (visible, Vec::new())
+        };
+    let mut lines = vec![
+        "\n\nThe following skills provide specialized instructions for specific tasks.".to_string(),
+        "Use python_repl to inspect a skill's file when the task matches its description.".to_string(),
+        "Skills with a python_import are prepared in the persistent Python kernel when available and can be called directly by that import name.".to_string(),
+        "When a skill file references a relative path, resolve it against the skill directory (parent of SKILL.md / dirname of the path) and use that absolute path in tool commands.".to_string(),
+    ];
+    if !grouped.is_empty() {
+        lines.push("`- <cluster> (<count>): names` lines list the remaining markdown skills by topic. Inside python_repl, resolve them with `await rlm.skills.search(query)`, `await rlm.skills.list(cluster)`, or `await rlm.skills.read(name)`.".to_string());
+    }
+    lines.push(String::new());
+    lines.push("<available_skills>".to_string());
+    for skill in inline {
+        lines.extend(skill_inventory_lines(skill));
+    }
+    lines.extend(cluster_index_lines(&grouped));
+    lines.push("</available_skills>".to_string());
+    lines.join("\n")
 }
 
 /// The `<skill ...>` message block for a skill: its file's body,
@@ -361,6 +438,8 @@ mod tests {
             disable_model_invocation: false,
             kind: SkillKind::Markdown,
             python: None,
+            category: None,
+            tags: Vec::new(),
         }
     }
 
@@ -529,6 +608,8 @@ mod tests {
             disable_model_invocation: disable,
             kind: SkillKind::Markdown,
             python: None,
+            category: None,
+            tags: Vec::new(),
         };
         let hidden = format_skills_for_prompt(&[skill("hidden", true)]);
         assert_eq!(hidden, "");
@@ -536,5 +617,178 @@ mod tests {
         assert!(formatted.contains("<name>web-search</name>"));
         assert!(formatted.contains("<type>markdown</type>"));
         assert!(formatted.contains("<description>Does web-search</description>"));
+    }
+
+    #[test]
+    fn prompt_summary_caps_long_descriptions_for_rlm_rows() {
+        let long_description = format!("Line one\n  line two {}", "word ".repeat(60));
+        let summary = prompt_summary(&long_description);
+        let expected = format!("Line one line two {}...", "word ".repeat(28).trim_end());
+        assert!(expected.chars().count() <= MAX_PROMPT_SKILL_DESCRIPTION_CHARS);
+        assert_eq!(summary, expected);
+    }
+
+    fn inventory_skill(name: &str) -> Skill {
+        Skill {
+            name: name.to_string(),
+            description: format!("Does {name}"),
+            file_path: PathBuf::from(format!("/skills/{name}/SKILL.md")),
+            base_dir: PathBuf::from(format!("/skills/{name}")),
+            source_info: create_synthetic_source_info("/s", "user", SourceScope::User, None),
+            disable_model_invocation: false,
+            kind: SkillKind::Markdown,
+            python: None,
+            category: None,
+            tags: Vec::new(),
+        }
+    }
+
+    fn inventory_entries(skills: &[Skill]) -> Vec<String> {
+        let formatted = format_skills_for_prompt(skills);
+        formatted
+            .lines()
+            .skip_while(|line| *line != "<available_skills>")
+            .skip(1)
+            .take_while(|line| *line != "</available_skills>")
+            .map(str::to_string)
+            .collect()
+    }
+
+    #[test]
+    fn the_inventory_stays_flat_up_to_the_threshold() {
+        let skills: Vec<Skill> = (0..CLUSTERED_INVENTORY_THRESHOLD)
+            .map(|index| inventory_skill(&format!("scientific-skill-{index:02}")))
+            .collect();
+        let formatted = format_skills_for_prompt(&skills);
+        let entries = inventory_entries(&skills);
+        // Flat XML: six lines per markdown skill, no cluster index, no registry hint.
+        assert_eq!(entries.len(), CLUSTERED_INVENTORY_THRESHOLD * 6);
+        assert!(formatted.contains("<name>scientific-skill-00</name>"));
+        assert!(formatted.contains("<type>markdown</type>"));
+        assert!(!formatted.contains("- oleafly ("));
+        assert!(!formatted.contains("rlm.skills"));
+    }
+
+    #[test]
+    fn above_the_threshold_markdown_skills_collapse_into_a_cluster_name_index() {
+        let mut project = inventory_skill("repo-conventions");
+        project.source_info.scope = SourceScope::Project;
+        let mut python = inventory_skill("world-model");
+        python.kind = SkillKind::Python;
+        python.python = Some(SkillPythonMetadata {
+            import_name: "world_model".to_string(),
+            package_path: PathBuf::from("/skills/world-model"),
+            pyproject_path: PathBuf::from("/skills/world-model/pyproject.toml"),
+        });
+        let mut declared = inventory_skill("handoff");
+        declared.category = Some("Workflow".to_string());
+        let mut skills = vec![project, python, declared, inventory_skill("grilling")];
+        skills.extend(
+            (0..CLUSTERED_INVENTORY_THRESHOLD - 3)
+                .map(|index| inventory_skill(&format!("oleafly-{index:02}"))),
+        );
+        skills.push(inventory_skill("statistical-power"));
+        skills.push(inventory_skill("statistical-analysis"));
+        assert!(skills.len() > CLUSTERED_INVENTORY_THRESHOLD);
+
+        let formatted = format_skills_for_prompt(&skills);
+        let entries = inventory_entries(&skills);
+        let oleafly_names = (0..CLUSTERED_INVENTORY_THRESHOLD - 3)
+            .map(|index| format!("oleafly-{index:02}"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        // Inline skills keep their XML blocks; the rest collapse into cluster lines.
+        assert!(formatted.contains("<name>repo-conventions</name>"));
+        assert!(formatted.contains("<name>world-model</name>"));
+        assert!(formatted.contains("<python_import>world_model</python_import>"));
+        assert!(entries.iter().any(|line| line
+            == &format!(
+                "- oleafly ({}): {oleafly_names}",
+                CLUSTERED_INVENTORY_THRESHOLD - 3
+            )));
+        assert!(entries
+            .contains(&"- statistical (2): statistical-analysis, statistical-power".to_string()));
+        assert!(entries.contains(&"- workflow (1): handoff".to_string()));
+        assert!(entries.contains(&"- general (1): grilling".to_string()));
+        assert!(formatted.contains("`await rlm.skills.search(query)`"));
+        assert!(formatted.contains("`await rlm.skills.read(name)`"));
+    }
+
+    #[test]
+    fn the_cluster_index_does_not_depend_on_discovery_order() {
+        let skills: Vec<Skill> = [
+            "oleafly-a",
+            "scientific-a",
+            "handoff",
+            "oleafly-b",
+            "scientific-b",
+            "grilling",
+            "oleafly-c",
+            "scientific-c",
+            "retro",
+            "oleafly-d",
+            "scientific-d",
+            "teach",
+            "oleafly-e",
+            "scientific-e",
+            "wizard",
+            "oleafly-f",
+        ]
+        .iter()
+        .map(|name| inventory_skill(name))
+        .collect();
+        let mut reversed = skills.clone();
+        reversed.reverse();
+        let forward = inventory_entries(&skills);
+        assert_eq!(forward, inventory_entries(&reversed));
+        assert_eq!(
+            forward,
+            [
+                "- oleafly (6): oleafly-a, oleafly-b, oleafly-c, oleafly-d, oleafly-e, oleafly-f",
+                "- scientific (5): scientific-a, scientific-b, scientific-c, scientific-d, scientific-e",
+                "- general (5): grilling, handoff, retro, teach, wizard",
+            ]
+        );
+    }
+
+    #[test]
+    fn frontmatter_category_and_tags_are_read_from_a_yaml_list_or_a_comma_string() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        for (name, extra) in [
+            (
+                "listed",
+                "category: Writing\ntags: [drafting, ' latex ', '']\n",
+            ),
+            ("csv", "tags: alpha, beta\n"),
+            ("bare", ""),
+        ] {
+            let skill_dir = dir.path().join(name);
+            std::fs::create_dir_all(&skill_dir).expect("mkdir");
+            std::fs::write(
+                skill_dir.join("SKILL.md"),
+                format!("---\nname: {name}\ndescription: d\n{extra}---\nbody"),
+            )
+            .expect("write");
+        }
+        let mut skills = crate::skills::load_skills_from_dir(dir.path(), "user").skills;
+        skills.sort_by(|left, right| left.name.cmp(&right.name));
+        let facets: Vec<(&str, Option<&str>, Vec<&str>)> = skills
+            .iter()
+            .map(|skill| {
+                (
+                    skill.name.as_str(),
+                    skill.category.as_deref(),
+                    skill.tags.iter().map(String::as_str).collect(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            facets,
+            [
+                ("bare", None, vec![]),
+                ("csv", None, vec!["alpha", "beta"]),
+                ("listed", Some("Writing"), vec!["drafting", "latex"]),
+            ]
+        );
     }
 }
