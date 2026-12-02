@@ -109,7 +109,8 @@ fn tool_result_entries_persisted_and_streamed() {
     assert_eq!(stats["success"], true, "get_session_stats failed: {stats}");
     assert_eq!(stats["data"]["toolCalls"], 1, "stats: {stats}");
     assert_eq!(stats["data"]["toolResults"], 1, "stats: {stats}");
-    assert_eq!(stats["data"]["totalMessages"], 4, "stats: {stats}");
+    // Prompt, tool call, tool result, the failed-tool memo, and the final reply.
+    assert_eq!(stats["data"]["totalMessages"], 5, "stats: {stats}");
 
     // The TS envelope shape on disk.
     let session_file = std::path::PathBuf::from(

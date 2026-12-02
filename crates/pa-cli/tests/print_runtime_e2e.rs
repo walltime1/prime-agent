@@ -1142,6 +1142,8 @@ fn print_mode_warns_once_when_the_model_selection_is_inexact() {
             "anthropic/no-such-model",
         ])
         .env("HOME", home.path())
+        // The default socket is per-uid, not per-HOME: an installed daemon would serve this run.
+        .env("PRIME_AGENT_DAEMON_SOCKET", home.path().join("daemon.sock"))
         .env_remove("PRIME_AGENT_FAUX_SCRIPT")
         .env_remove("PRIME_AGENT_CODING_AGENT_DIR")
         .env_remove("RLM_DEPTH")
