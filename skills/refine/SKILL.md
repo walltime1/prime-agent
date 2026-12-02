@@ -11,13 +11,19 @@ Refinement analyzes the conversation trajectory and applies small, evidence-back
 await refine.status()
 await refine.run()
 await refine.run("create a memory about always checking git status before committing")
-await refine.run("promote the error-handling pattern to a global skill", global_=True)
 ```
 
 ## API
 
-- `await refine.status()` — current refine state as a dict: `pending` (whether a requested refine is already queued for this turn) and `in_flight` (whether a refine is currently planning or applying).
-- `await refine.run(instructions=None, global_=False)` — schedule refinement. Returns `{"scheduled": True}` immediately, or `{"scheduled": False, "reason": ...}` when refinement cannot start. Optional `instructions` focus the refinement on a specific observation. Set `global_=True` to target the global harness store (cross-session); omit for local (session-scoped) refinement.
+- `await refine.status()` — current refine state as a dict: `pending` (whether a
+  requested refine is already queued for this turn) and `in_flight` (whether a
+  refine is currently planning or applying).
+- `await refine.run(instructions=None, global_=False)` — schedule refinement.
+  Returns `{"scheduled": True}` immediately, or `{"scheduled": False, "reason": ...}`
+  when refinement cannot start. Optional `instructions` focus the refinement on a
+  specific observation. Refinement is session-local; `global_=True` is refused with
+  "global refinements need the user: ask them to run /refine --global", because only
+  the user changes the global (cross-session) harness store.
 
 ## Rules
 

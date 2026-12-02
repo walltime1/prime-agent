@@ -58,6 +58,8 @@ pub struct ChromeState {
     /// Session spend (USD) beside the chat name: the family rollup (the
     /// session's spend plus every subagent descendant's).
     pub cost_usd: Option<f64>,
+    /// Active workspace name (top bar `ws:<name>`); `None` renders nothing.
+    pub workspace: Option<String>,
     /// Context usage: tokens, window, percent (tray right label).
     pub context: Option<ContextUsage>,
     /// `← manage` hint: shown for persisted (attachable) sessions.
@@ -349,6 +351,10 @@ pub fn render_top_bar(state: &ChromeState, theme: &Theme, width: usize) -> Line 
     if let Some(cost) = state.cost_usd.filter(|cost| *cost >= 0.0) {
         line.push(Span::styled("  ".to_string(), Style::default()));
         line.push(Span::styled(format!("${cost:.2}"), dim));
+    }
+    if let Some(workspace) = state.workspace.as_deref().filter(|name| !name.is_empty()) {
+        line.push(Span::styled("  ".to_string(), Style::default()));
+        line.push(Span::styled(format!("ws:{workspace}"), dim));
     }
     line
 }

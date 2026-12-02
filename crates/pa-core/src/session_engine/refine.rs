@@ -93,6 +93,15 @@ Reviewer instructions: {instructions}"
     )
 }
 
+/// The refusal for a global refinement the model asked for: global stores
+/// change only on the user's say-so.
+pub(crate) const GLOBAL_REFINEMENT_NEEDS_USER_ERROR: &str =
+    "global refinements need the user: ask them to run /refine --global";
+
+/// The refusal for a global refinement requested in a child session.
+pub(crate) const CHILD_GLOBAL_REFINEMENT_ERROR: &str =
+    "child sessions write local harness entries only; ask the lead or the user to promote";
+
 /// Who triggered a refinement.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RefinementSource {
@@ -138,12 +147,23 @@ pub fn create_refinement_outcome_message(result: &RefinementResult) -> CustomMes
         "scope": result.scope.unwrap_or(HarnessScope::Local),
         "edits": result.applied_edits,
     });
+    let workspace_label = result
+        .workspace
+        .as_deref()
+        .map(|workspace| format!(" (workspace '{workspace}')"))
+        .unwrap_or_default();
+    if let (Some(workspace), Some(map)) = (result.workspace.clone(), details.as_object_mut()) {
+        map.insert("workspace".to_string(), json!(workspace));
+    }
     if let (Some(rollback), Some(map)) = (result.rollback_of.clone(), details.as_object_mut()) {
         map.insert("rollbackOf".to_string(), json!(rollback));
     }
     CustomMessage {
         custom_type: REFINEMENT_OUTCOME_CUSTOM_TYPE.to_string(),
-        content: UserContent::Text(format!("Refinement complete: {}", result.summary)),
+        content: UserContent::Text(format!(
+            "Refinement complete: {}{workspace_label}",
+            result.summary
+        )),
         display: true,
         details: Some(details),
         timestamp: now_millis(),
@@ -299,6 +319,7 @@ pub async fn execute_refinement(
     refine_call: crate::refinement::executor::RefinerFn,
     agent_dir: Option<&Path>,
 ) -> anyhow::Result<RefinementResult> {
+    ensure_global_refinement_allowed(options, source)?;
     let ready = prepare_refinement(
         session,
         agent_dir,
@@ -356,6 +377,7 @@ pub(crate) async fn run_refinement(
     refine_call: crate::refinement::executor::RefinerFn,
     stores: RefinementStores,
 ) -> anyhow::Result<CommittedRefinement> {
+    ensure_global_refinement_allowed(&options, source)?;
     let _flight = RefinementFlightGuard::enter(refinements_in_flight);
     let ready = pa_agent::abort::race_with_abort(
         async {
@@ -393,6 +415,23 @@ pub(crate) async fn run_refinement(
         &cancel,
     )
     .await
+}
+
+/// Refuses a global refinement the user did not ask for, before any
+/// planning request is spent on it.
+fn ensure_global_refinement_allowed(
+    options: &RefineOptions,
+    source: RefinementSource,
+) -> anyhow::Result<()> {
+    if !options.global {
+        return Ok(());
+    }
+    match source {
+        RefinementSource::User => Ok(()),
+        RefinementSource::Auto | RefinementSource::SelfRefine => {
+            anyhow::bail!(GLOBAL_REFINEMENT_NEEDS_USER_ERROR)
+        }
+    }
 }
 
 /// An ephemeral plan: no persistence or run reservation is held while planning.
@@ -495,16 +534,54 @@ async fn refinement_basis(
     if options.rollback_id.is_none() && requested_scope == HarnessScope::Local {
         local_store_dir(local_harness_dir.as_deref())?;
     }
-    // Planning state: global, or merged global+local for local refinements.
+    // Planning state: the non-local write store (global, or the session's
+    // workspace), merged with local for local refinements. A workspace session
+    // also sees the shared global store as read-only context.
     let global_state = load_harness_state(&stores.global_dir, HarnessScope::Global);
-    let planning_state = if requested_scope == HarnessScope::Global {
-        global_state
-    } else {
-        let local_state = local_harness_dir
-            .as_deref()
-            .map(|dir| load_harness_state(dir, HarnessScope::Local));
-        merge_harness_states(&global_state, local_state.as_ref())
+    let workspace = agent_dir.and_then(|dir| {
+        crate::refinement::workspace_for_harness_dir(dir, &stores.global_dir)
+            .map(|name| (dir, name))
+    });
+    let shared_global = workspace.as_ref().map(|(dir, _)| {
+        load_harness_state(
+            &crate::refinement::get_global_harness_state_dir(dir),
+            HarnessScope::Global,
+        )
+    });
+    let planning_state = match (requested_scope, shared_global) {
+        (HarnessScope::Global, None) => global_state.clone(),
+        (HarnessScope::Global, Some(mut shared)) => {
+            for entries in shared.entries.values_mut() {
+                for entry in entries.values_mut() {
+                    entry.title = format!("(read-only global) {}", entry.title);
+                }
+            }
+            shared.refinements.clear();
+            crate::refinement::layer_harness_states(shared, global_state.clone())
+        }
+        (HarnessScope::Local, shared) => {
+            let non_local = match shared {
+                Some(shared) => {
+                    crate::refinement::layer_harness_states(shared, global_state.clone())
+                }
+                None => global_state.clone(),
+            };
+            let local_state = local_harness_dir
+                .as_deref()
+                .map(|dir| load_harness_state(dir, HarnessScope::Local));
+            merge_harness_states(&non_local, local_state.as_ref())
+        }
     };
+    let mut core_options = core_options;
+    if let (HarnessScope::Global, Some((_, name))) = (requested_scope, &workspace) {
+        let note = format!(
+            "This refinement writes to workspace '{name}'. Entries titled \"(read-only global)\" belong to the shared global store and cannot be edited here; to change one for this workspace, create a workspace entry with the same id, which overrides it."
+        );
+        core_options.instructions = Some(match core_options.instructions.take() {
+            Some(existing) => format!("{existing}\n\n{note}"),
+            None => note,
+        });
+    }
     let global = load_global_refinement_history(&stores.global_dir);
     let history = crate::refinement::merge_refinement_history(&global, refinement_history);
     // Baseline captured before the (slow) LLM pass, so concurrent kernel
@@ -747,6 +824,11 @@ pub(crate) async fn commit_refinement(
     .await
     .map_err(|error| anyhow::anyhow!("refinement harness update task failed: {error}"))??;
     result.harness_state_path = state_path.to_string_lossy().to_string();
+    if target_scope == HarnessScope::Global {
+        result.workspace = agent_dir.and_then(|agent_dir| {
+            crate::refinement::workspace_for_harness_dir(agent_dir, &global_harness_dir)
+        });
+    }
     let history_write = if target_scope == HarnessScope::Global {
         append_global_refinement(&global_harness_dir, &result).err()
     } else {
@@ -1472,6 +1554,7 @@ mod tests {
             harness_state_path: String::new(),
             rollback_of: None,
             scope: Some(HarnessScope::Local),
+            workspace: None,
         };
         let outcome = create_refinement_outcome_message(&result);
         assert_eq!(outcome.custom_type, "refinement_outcome");
@@ -1984,7 +2067,7 @@ Reviewer instructions: record it"
                 global: true,
                 ..Default::default()
             },
-            RefinementSource::SelfRefine,
+            RefinementSource::User,
             seam(reply),
             None,
         )
@@ -2055,6 +2138,7 @@ Reviewer instructions: record it"
                 .to_string(),
             rollback_of: None,
             scope: Some(HarnessScope::Local),
+            workspace: None,
         };
         // The pre-upgrade global record: the orphan file directly in the
         // agent dir.
@@ -2068,6 +2152,7 @@ Reviewer instructions: record it"
             harness_state_path: legacy_global_store.display().to_string(),
             rollback_of: None,
             scope: Some(HarnessScope::Global),
+            workspace: None,
         };
         let rollback = |rollback_id: &str, global: bool| RefineOptions {
             global,
@@ -2241,5 +2326,188 @@ Reviewer instructions: record it"
             !state.entries[&crate::refinement::RefinementKind::Memory].contains_key("m1"),
             "the inverse Delete landed in the session's own store"
         );
+    }
+
+    #[tokio::test]
+    async fn model_requested_global_refinement_is_refused_before_planning() {
+        let dir = TempDir::new().unwrap();
+        let session = tokio::sync::Mutex::new(persisted_session(&dir));
+        let agent = Arc::new(Agent::new(AgentOptions::default()));
+        let global_dir = dir.path().join("harness");
+        let error = execute_refinement(
+            &session,
+            &agent,
+            RefinementTranscript {
+                messages: &[user_message("x")],
+                refinement_history: &[],
+            },
+            &RefinementStores {
+                global_dir: global_dir.clone(),
+                local_dir: None,
+            },
+            &test_model(),
+            &RefineOptions {
+                global: true,
+                ..Default::default()
+            },
+            RefinementSource::SelfRefine,
+            Box::new(|_, _, _| panic!("a refused refinement must not call the planner")),
+            None,
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "global refinements need the user: ask them to run /refine --global"
+        );
+        assert!(!global_dir.exists());
+    }
+
+    async fn run_global_refine(
+        dir: &TempDir,
+        agent_dir: &Path,
+        entry_id: &str,
+    ) -> RefinementResult {
+        let session = tokio::sync::Mutex::new(persisted_session(dir));
+        let agent = Arc::new(Agent::new(AgentOptions::default()));
+        let global_dir = crate::refinement::get_active_harness_state_dir(agent_dir);
+        let reply = format!(
+            r#"{{"summary":"lesson","edits":[{{"action":"create","kind":"memory","id":"{entry_id}","title":"Lesson","content":"durable"}}]}}"#
+        );
+        execute_refinement(
+            &session,
+            &agent,
+            RefinementTranscript {
+                messages: &[user_message("x")],
+                refinement_history: &[],
+            },
+            &RefinementStores {
+                global_dir: global_dir.clone(),
+                local_dir: None,
+            },
+            &test_model(),
+            &RefineOptions {
+                global: true,
+                ..Default::default()
+            },
+            RefinementSource::User,
+            seam(&reply),
+            Some(agent_dir),
+        )
+        .await
+        .unwrap()
+    }
+
+    fn has_memory(harness_dir: &Path, id: &str) -> bool {
+        load_harness_state(harness_dir, HarnessScope::Global).entries
+            [&crate::refinement::RefinementKind::Memory]
+            .contains_key(id)
+    }
+
+    #[tokio::test]
+    async fn global_refine_without_workspace_writes_global_store() {
+        let dir = TempDir::new().unwrap();
+        let agent_dir = dir.path().join("agent");
+        let result = run_global_refine(&dir, &agent_dir, "g1").await;
+        assert_eq!(result.workspace, None);
+        assert!(has_memory(
+            &crate::refinement::get_global_harness_state_dir(&agent_dir),
+            "g1"
+        ));
+        assert!(!agent_dir.join("workspaces").exists());
+        let outcome = create_refinement_outcome_message(&result);
+        assert_eq!(
+            outcome.content,
+            UserContent::Text("Refinement complete: lesson".to_string())
+        );
+    }
+
+    #[tokio::test]
+    async fn global_refine_with_workspace_writes_only_workspace_store() {
+        let dir = TempDir::new().unwrap();
+        let agent_dir = dir.path().join("agent");
+        crate::refinement::write_active_workspace(&agent_dir, Some("proj-a")).unwrap();
+        let result = run_global_refine(&dir, &agent_dir, "w1").await;
+        assert_eq!(result.workspace.as_deref(), Some("proj-a"));
+        let workspace_dir =
+            crate::refinement::get_workspace_harness_state_dir(&agent_dir, "proj-a").unwrap();
+        assert!(has_memory(&workspace_dir, "w1"));
+        assert_eq!(load_global_refinement_history(&workspace_dir).len(), 1);
+        let global_dir = crate::refinement::get_global_harness_state_dir(&agent_dir);
+        assert!(!crate::refinement::get_harness_state_path(&global_dir).exists());
+        let outcome = create_refinement_outcome_message(&result);
+        assert_eq!(
+            outcome.content,
+            UserContent::Text("Refinement complete: lesson (workspace 'proj-a')".to_string())
+        );
+        assert_eq!(outcome.details.unwrap()["workspace"], "proj-a");
+    }
+
+    #[tokio::test]
+    async fn switching_workspace_changes_loaded_harness() {
+        let dir = TempDir::new().unwrap();
+        let agent_dir = dir.path().join("agent");
+        crate::refinement::write_active_workspace(&agent_dir, Some("alpha")).unwrap();
+        run_global_refine(&dir, &agent_dir, "a1").await;
+        crate::refinement::write_active_workspace(&agent_dir, Some("beta")).unwrap();
+        run_global_refine(&dir, &agent_dir, "b1").await;
+
+        let active = crate::refinement::get_active_harness_state_dir(&agent_dir);
+        assert!(has_memory(&active, "b1"));
+        assert!(!has_memory(&active, "a1"));
+
+        crate::refinement::write_active_workspace(&agent_dir, Some("alpha")).unwrap();
+        let active = crate::refinement::get_active_harness_state_dir(&agent_dir);
+        assert!(has_memory(&active, "a1"));
+        assert!(!has_memory(&active, "b1"));
+
+        crate::refinement::write_active_workspace(&agent_dir, None).unwrap();
+        let active = crate::refinement::get_active_harness_state_dir(&agent_dir);
+        assert!(!has_memory(&active, "a1"));
+        assert!(!has_memory(&active, "b1"));
+    }
+
+    #[tokio::test]
+    async fn workspace_refine_sees_global_entries_as_read_only_context() {
+        let dir = TempDir::new().unwrap();
+        let agent_dir = dir.path().join("agent");
+        crate::refinement::write_active_workspace(&agent_dir, None).unwrap();
+        run_global_refine(&dir, &agent_dir, "shared-pref").await;
+        crate::refinement::write_active_workspace(&agent_dir, Some("proj-a")).unwrap();
+
+        let prompt = Arc::new(std::sync::Mutex::new(String::new()));
+        let captured = Arc::clone(&prompt);
+        let reply = r#"{"summary":"lesson","edits":[]}"#.to_string();
+        let refiner: RefinerFn = Box::new(move |_model, _system, user_prompt| {
+            *captured.lock().unwrap() = user_prompt;
+            Box::pin(async move { Ok(text_assistant(&reply)) })
+        });
+        let session = tokio::sync::Mutex::new(persisted_session(&dir));
+        let agent = Arc::new(Agent::new(AgentOptions::default()));
+        execute_refinement(
+            &session,
+            &agent,
+            RefinementTranscript {
+                messages: &[user_message("x")],
+                refinement_history: &[],
+            },
+            &RefinementStores {
+                global_dir: crate::refinement::get_active_harness_state_dir(&agent_dir),
+                local_dir: None,
+            },
+            &test_model(),
+            &RefineOptions {
+                global: true,
+                ..Default::default()
+            },
+            RefinementSource::User,
+            refiner,
+            Some(&agent_dir),
+        )
+        .await
+        .unwrap();
+        let prompt = prompt.lock().unwrap().clone();
+        assert!(prompt.contains("(read-only global) Lesson"), "{prompt}");
+        assert!(prompt.contains("writes to workspace 'proj-a'"), "{prompt}");
     }
 }

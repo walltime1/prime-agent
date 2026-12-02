@@ -174,6 +174,7 @@ async fn an_end_turn_cell_ends_the_turn_without_another_assistant_response() {
         on_background_cell: None,
         approval_gate: None,
         on_switch_to_yolo: None,
+        workspace_selection: pa_core::session_engine::engine::WorkspaceSelection::Inherit,
         on_late_sent_agent_message: None,
         semantic_edges: None,
         cron_store: None,

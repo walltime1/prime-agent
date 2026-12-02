@@ -406,6 +406,7 @@ fn chat_options(socket: PathBuf, cwd: PathBuf) -> InteractiveOptions {
         session: SessionSelection::New,
         initial_message: None,
         show_images: true,
+        mermaid_mode: Default::default(),
         fullscreen_mouse: false,
         theme: "prime".to_string(),
         code_block_indent: "  ".to_string(),

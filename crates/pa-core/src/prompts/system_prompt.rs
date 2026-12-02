@@ -110,6 +110,8 @@ pub struct BuildSystemPromptOptions<'a> {
     /// Enabled user-configured generic MCP servers.
     pub generic_mcp_servers: Vec<String>,
     pub rlm_depth: u32,
+    /// The harness workspace the session is pinned to; `None` reads the global store alone.
+    pub workspace: Option<&'a str>,
     /// Set when this child runs one factory state: it hands its outputs to
     /// the factory, so it does not reply to the parent.
     pub factory_child: Option<FactoryChild>,
@@ -371,6 +373,12 @@ fn session_role_section(options: &BuildSystemPromptOptions, has_ipython: bool) -
                 .to_string(),
         );
     }
+    lines.push(match options.workspace {
+        Some(name) => format!(
+            "Harness workspace: `{name}`. Shared (`global_=True`) entries come from the `{name}` workspace store layered over the global store; the user's `/refine --global` writes to the `{name}` store."
+        ),
+        None => "Harness workspace: none. Shared (`global_=True`) entries come from the global store; the user's `/refine --global` writes there.".to_string(),
+    });
     if depth > 0 {
         lines.push(
             "You are a child agent spawned by your parent agent. Task prompts are labeled `[task from parent]`."
@@ -502,6 +510,7 @@ mod tests {
                 messages_path: Some("/log.jsonl".to_string()),
                 generic_mcp_servers: Vec::new(),
                 rlm_depth: 0,
+                workspace: None,
                 factory_child: None,
                 refine_child: false,
                 daemonless: false,
@@ -587,6 +596,27 @@ mod tests {
         assert_eq!(
             inventory_entries(&custom_fixture.options()),
             ["web-search", "refine", "agent-message", "edit"]
+        );
+    }
+
+    #[test]
+    fn the_session_role_names_the_harness_workspace() {
+        let fixture = Fixture::new();
+        let role_line = |workspace: Option<&str>| {
+            let mut options = fixture.options();
+            options.workspace = workspace;
+            build_system_prompt(&options)
+                .lines()
+                .find(|line| line.starts_with("Harness workspace:"))
+                .map(str::to_string)
+        };
+        assert_eq!(
+            role_line(Some("coding")).as_deref(),
+            Some("Harness workspace: `coding`. Shared (`global_=True`) entries come from the `coding` workspace store layered over the global store; the user's `/refine --global` writes to the `coding` store.")
+        );
+        assert_eq!(
+            role_line(None).as_deref(),
+            Some("Harness workspace: none. Shared (`global_=True`) entries come from the global store; the user's `/refine --global` writes there.")
         );
     }
 

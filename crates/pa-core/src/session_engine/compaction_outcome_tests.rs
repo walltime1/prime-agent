@@ -408,6 +408,7 @@ async fn refine_test_session_with(
         vec![],
         Some(super::harness_digest::HarnessDigestContext {
             global_dir: tmp.path().join("harness"),
+            workspace_dir: None,
             local_dir: local_harness_dir,
             include_ipython: false,
             include_shell_examples: false,
@@ -454,6 +455,7 @@ async fn daemon_shaped_local_refinement_writes_the_sessions_own_harness_store() 
     // conversation log implies.
     let harness_digest = super::harness_digest::HarnessDigestContext {
         global_dir: crate::refinement::get_global_harness_state_dir(&agent_dir),
+        workspace_dir: None,
         local_dir: super::harness_digest::local_harness_dir_for_log(&conversation_log),
         include_ipython: false,
         include_shell_examples: false,
@@ -1370,6 +1372,7 @@ async fn refinement_preserves_provider_prefix_and_completed_state_across_resume(
         crate::refinement::load_harness_state(&global_dir, crate::refinement::HarnessScope::Global);
     assert_eq!(committed.refinements.len(), 1);
     let harness = super::harness_digest::HarnessDigestContext {
+        workspace_dir: None,
         global_dir: global_dir.clone(),
         local_dir: None,
         include_ipython: false,
@@ -1449,6 +1452,33 @@ async fn a_prepared_child_refinement_counts_as_in_flight() {
     assert_eq!(in_flight(), 1);
     drop(prepared);
     assert_eq!(in_flight(), 0);
+}
+
+/// A child session (depth above 0) cannot start a global refinement, even
+/// the user's: global changes are promoted by the lead or the user.
+#[tokio::test]
+async fn child_session_refuses_global_refinement() {
+    let (mut session, tmp) = refine_test_session().await;
+    session.set_rlm_depth(1);
+    let global_dir = tmp.path().join("harness");
+    let error = session
+        .start_refinement(
+            refine::RefineOptions {
+                global: true,
+                ..Default::default()
+            },
+            refine::RefinementSource::User,
+            session_ai_model(),
+            None,
+        )
+        .await
+        .unwrap()
+        .unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        "child sessions write local harness entries only; ask the lead or the user to promote"
+    );
+    assert!(!global_dir.exists());
 }
 
 /// The background funnel (the auto-refine and requested-refinement paths)

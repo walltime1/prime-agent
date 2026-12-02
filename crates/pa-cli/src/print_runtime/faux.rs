@@ -144,6 +144,7 @@ pub(crate) async fn build_faux_engine_with(
             on_background_cell: None,
             approval_gate: None,
             on_switch_to_yolo: None,
+            workspace_selection: pa_core::session_engine::engine::WorkspaceSelection::Inherit,
             on_late_sent_agent_message,
             cron_store: None,
             // Faux verification harness: no product telemetry.

@@ -65,6 +65,7 @@ fn session_options<'a>(
         messages_path: Some("/log.jsonl".to_string()),
         generic_mcp_servers: Vec::new(),
         rlm_depth: 0,
+        workspace: None,
         factory_child: None,
         refine_child: false,
         daemonless: false,

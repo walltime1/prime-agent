@@ -3,6 +3,8 @@
 //! `create_session` is async.
 
 use std::path::{Path, PathBuf};
+
+use anyhow::Context;
 use std::sync::Arc;
 
 use pa_agent::agent::{Agent, AgentInitialState, AgentOptions};
@@ -21,6 +23,17 @@ use super::{AgentSession, PromptOptions, PromptOutcome};
 /// server; the settle is off every user-visible path, so the bound only
 /// keeps the background task from outliving a wedged server forever).
 const MCP_SETTLE_PER_SERVER_TIMEOUT_MS: u64 = 10_000;
+
+/// Which workspace a session's harness state lives in. `Inherit` resolves the
+/// session's recorded workspace (else its parent's, else the agent-dir default);
+/// `Global` and `Named` override that and are recorded as the session's workspace.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum WorkspaceSelection {
+    #[default]
+    Inherit,
+    Global,
+    Named(String),
+}
 
 /// Everything needed to assemble a session.
 #[derive(Default)]
@@ -135,6 +148,9 @@ pub struct SessionEngineConfig {
     pub approval_gate: Option<Arc<crate::sandbox::approval::SessionApprovalGate>>,
     /// Invoked when the user chooses `SwitchToYolo` on an interactive approval prompt.
     pub on_switch_to_yolo: Option<crate::tools::ipython::OnSwitchToYolo>,
+    /// Workspace override from the host (the `--workspace` flag). `Inherit`
+    /// keeps the session's recorded workspace; the chosen one is recorded for the session.
+    pub workspace_selection: WorkspaceSelection,
 }
 
 struct SandboxResolveContext {
@@ -189,6 +205,12 @@ pub struct SessionEngine {
     /// Per-session interactive approval gate for `python_repl` cells.
     pub approval_gate: Arc<crate::sandbox::approval::SessionApprovalGate>,
     sandbox_context: SandboxResolveContext,
+    /// The non-local harness store this session's refinements write to: its
+    /// pinned workspace's store, else the global store.
+    pub harness_write_dir: PathBuf,
+    /// The operating instructions appended to this session's system prompt (an agent blueprint
+    /// body, `APPEND_SYSTEM.md`, or `--append-system-prompt`): `/agent save` writes them back.
+    pub append_system_prompt: String,
 }
 
 /// Everything the session's system prompt is built from except the
@@ -206,6 +228,7 @@ struct SystemPromptInputs {
     messages_path: Option<String>,
     generic_mcp_servers: Vec<String>,
     rlm_depth: u32,
+    workspace: Option<String>,
     factory_child: Option<crate::prompts::FactoryChild>,
     refine_child: bool,
     daemonless: bool,
@@ -232,6 +255,7 @@ impl SystemPromptInputs {
                 messages_path: self.messages_path.clone(),
                 generic_mcp_servers: self.generic_mcp_servers.clone(),
                 rlm_depth: self.rlm_depth,
+                workspace: self.workspace.as_deref(),
                 factory_child: self.factory_child,
                 refine_child: self.refine_child,
                 daemonless: self.daemonless,
@@ -479,17 +503,53 @@ pub async fn create_session(mut config: SessionEngineConfig) -> anyhow::Result<S
     }
     // The daemon worker owns persistence outside the session manager, so
     // its conversation-log path implies the same artifact tree.
-    let session_artifact_dir: Option<PathBuf> = wiring
-        .session
-        .lock()
-        .await
-        .get_session_artifact_dir()
-        .or_else(|| {
-            config
-                .conversation_log_path
-                .as_deref()
-                .and_then(super::harness_digest::session_artifact_dir_for_log)
-        });
+    let (session_artifact_dir, session_file, header_parent) = {
+        let session = wiring.session.lock().await;
+        (
+            session.get_session_artifact_dir(),
+            session.get_session_file().map(std::path::Path::to_path_buf),
+            session
+                .get_header()
+                .and_then(|header| header.parent_session.clone()),
+        )
+    };
+    let session_artifact_dir: Option<PathBuf> = session_artifact_dir.or_else(|| {
+        config
+            .conversation_log_path
+            .as_deref()
+            .and_then(super::harness_digest::session_artifact_dir_for_log)
+    });
+    // The workspace is pinned per session: its own record, else the parent's
+    // (subagents and forks inherit), else the agent-dir default. The daemon
+    // worker owns the log file, so its header is read from there.
+    let session_file = session_file.or_else(|| config.conversation_log_path.clone());
+    let parent_session_log = session_file.as_deref().and_then(|file| {
+        header_parent
+            .or_else(|| {
+                crate::session::manager::read_session_header(file)
+                    .and_then(|header| header.parent_session)
+            })
+            .map(|parent| crate::agent_traces::resolve_parent_session_path(file, &parent))
+    });
+    let workspace = match &config.workspace_selection {
+        WorkspaceSelection::Inherit => pa_types::workspace::resolve_session_workspace(
+            &config.agent_dir,
+            session_artifact_dir.as_deref(),
+            parent_session_log.as_deref(),
+        ),
+        WorkspaceSelection::Global => None,
+        WorkspaceSelection::Named(name) => Some(name.clone()),
+    };
+    // The record pins the choice across reloads. It never creates the artifact
+    // dir: the kernel snapshots into an existing one, so creating it here would
+    // change a fresh session's kernel state. A session without one keeps its
+    // workspace in memory and re-resolves on its next load.
+    if let Some(dir) = session_artifact_dir.as_deref().filter(|dir| dir.is_dir()) {
+        pa_types::workspace::write_session_workspace(dir, workspace.as_deref())
+            .with_context(|| format!("record session workspace in {}", dir.display()))?;
+    }
+    let harness_write_dir =
+        crate::refinement::resolve_harness_state_dir(&config.agent_dir, workspace.as_deref())?;
     let local_harness_dir =
         crate::refinement::get_local_harness_state_dir(session_artifact_dir.as_deref());
     // The only sessions whose `refine.*` host requests register and the
@@ -575,7 +635,7 @@ pub async fn create_session(mut config: SessionEngineConfig) -> anyhow::Result<S
         super::runtime_wiring::model_visible_skills(resources.skills.clone(), &handlers);
     let python_skills = super::runtime_wiring::kernel_python_skills(&model_visible_skills);
     let global_harness_dir = crate::refinement::get_global_harness_state_dir(&config.agent_dir);
-    let workspace_harness_dir: Option<PathBuf> = None;
+    let workspace_harness_dir = workspace.is_some().then(|| harness_write_dir.clone());
     // A requested boundary that cannot be built fails session creation,
     // never runs the kernel unbounded.
     let sandbox = super::runtime_wiring::resolve_sandbox(
@@ -657,6 +717,8 @@ pub async fn create_session(mut config: SessionEngineConfig) -> anyhow::Result<S
         kernel_command_prefix,
         websearch_env,
         session_artifact_dir,
+        crate::refinement::get_global_harness_state_dir(&config.agent_dir),
+        workspace.is_some().then(|| harness_write_dir.clone()),
         cell_timeout_ms,
         cell_wake,
         config.on_background_cell.clone(),
@@ -735,6 +797,7 @@ pub async fn create_session(mut config: SessionEngineConfig) -> anyhow::Result<S
         // A spawned child's prompt must read "depth: N (not root)" with
         // the child-agent reply doctrine, never the root identity.
         rlm_depth: config.rlm_depth.unwrap_or(0),
+        workspace: workspace.clone(),
         // An empty contract (a state with no outputs) has nothing to emit.
         factory_child: config.factory_child.then_some(
             if config.factory_contract.as_ref().is_some_and(|contract| {
@@ -771,6 +834,7 @@ pub async fn create_session(mut config: SessionEngineConfig) -> anyhow::Result<S
     // the interfaces the digest may reference.
     let digest_context = super::harness_digest::HarnessDigestContext {
         global_dir: crate::refinement::get_global_harness_state_dir(&config.agent_dir),
+        workspace_dir: workspace.is_some().then(|| harness_write_dir.clone()),
         local_dir: local_harness_dir,
         include_ipython: active_tool_names
             .iter()
@@ -972,6 +1036,7 @@ pub async fn create_session(mut config: SessionEngineConfig) -> anyhow::Result<S
     )));
     session.set_auto_refine(auto_refine_allowed, auto_refine_gates);
     session.set_agent_dir(config.agent_dir.clone());
+    session.set_rlm_depth(config.rlm_depth.unwrap_or(0));
     session.set_usage_store(std::sync::Arc::clone(&wiring.usage_store));
     // Keep the context descriptor even while disabled, so re-enabling can load it.
     session.harness_digest = Some(digest_context);
@@ -1115,7 +1180,7 @@ pub async fn create_session(mut config: SessionEngineConfig) -> anyhow::Result<S
     let factory_host =
         super::factory_host::FactoryHost::new(super::factory_host::FactoryHostConfig {
             agent_dir: config.agent_dir.clone(),
-            global_harness_dir: crate::refinement::get_global_harness_state_dir(&config.agent_dir),
+            global_harness_dir: harness_write_dir.clone(),
             local_harness_dir: factory_local_harness_dir,
             session_model: factory_session_model,
             allowed_models: factory_allowed_models,
@@ -1138,6 +1203,8 @@ pub async fn create_session(mut config: SessionEngineConfig) -> anyhow::Result<S
         provisioner,
         approval_gate,
         sandbox_context,
+        harness_write_dir,
+        append_system_prompt: resources.append_system_prompt.join("\n\n"),
     })
 }
 
@@ -1155,6 +1222,7 @@ impl SessionEngine {
         };
         let (system_prompt, _) = self.system_prompt_inputs.build(&model_info);
         self.session.agent().set_system_prompt(system_prompt).await;
+        self.rebind_model_facts_inner(model);
     }
 
     /// Update the live sandbox posture for this session: resolves the new OS sandbox

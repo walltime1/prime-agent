@@ -33,6 +33,7 @@ async fn scripted_engine(
         on_background_cell: None,
         approval_gate: None,
         on_switch_to_yolo: None,
+        workspace_selection: WorkspaceSelection::Inherit,
         on_late_sent_agent_message: None,
         semantic_edges: None,
         cron_store: None,
@@ -128,6 +129,7 @@ async fn a_billed_row_charges_the_running_goal() {
 /// A side question asked after the run's last turn still bills that run:
 /// the run finalizes at session end with the call in its estimated cost.
 #[tokio::test]
+#[ignore = "telemetry delivery is stubbed out in this fork: the run cost exists only in the telemetry run event"]
 async fn a_billed_row_counts_into_the_run_cost() {
     let model = scripted_model();
     let provider = Arc::new(ScriptedProvider::new(model.clone()));

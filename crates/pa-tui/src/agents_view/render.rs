@@ -43,9 +43,28 @@ impl AgentsViewMode {
         )];
         if let Some(root) = &self.scope_root {
             extra_metadata.push(("depth".to_string(), root.child_depth.to_string()));
+        } else {
+            // Derived from the daemon summaries already in the rows: the splash
+            // renders every frame, so it never touches the disk.
+            let summary = if self.workspace_choices.is_empty() {
+                "none (global)".to_string()
+            } else {
+                self.workspace_choices.join(", ")
+            };
+            let filter_suffix = match &self.workspace_filter {
+                Some(name) => format!(" · filtered: {name} (ctrl+f)"),
+                None => String::new(),
+            };
+            extra_metadata.push((
+                "workspaces".to_string(),
+                format!("{summary}{filter_suffix}"),
+            ));
         }
         if self.starred_only {
             extra_metadata.push(("filter".to_string(), "starred (ctrl+s: all)".to_string()));
+        }
+        if self.show_archived {
+            extra_metadata.push(("archived".to_string(), "shown (ctrl+e: hide)".to_string()));
         }
         let theme = &self.theme;
         let chrome = crate::chrome::ChromeState {
@@ -561,7 +580,12 @@ impl AgentsViewMode {
                 .identity
                 .starts_with(crate::agents_view_forest::SUMMARY_ROW_PREFIX)
             {
-                let zone = layout.name_width + 2 + layout.model_width;
+                let workspace_gap = if layout.workspace_width > 0 {
+                    layout.workspace_width + 2
+                } else {
+                    0
+                };
+                let zone = layout.name_width + 2 + layout.model_width + workspace_gap;
                 let title = crate::agents_view_state::truncate_text(&text, zone);
                 let pad = zone.saturating_sub(str_width(&title));
                 let line: Line = vec![
@@ -590,6 +614,7 @@ impl AgentsViewMode {
         let icon = match row.section {
             _ if row.kind == RowKind::PersistentShell => "$",
             Section::Running => ["\u{25c7}", "\u{25c8}", "\u{25c6}", "\u{25c8}"][self.pulse % 4],
+            _ if self.is_archived(row) => "\u{25cb}",
             _ if self.is_starred(row) => "\u{2605}",
             _ => "\u{2022}",
         };
@@ -703,6 +728,16 @@ impl AgentsViewMode {
             "  ".to_string(),
             ratatui::style::Style::default(),
         ));
+        if layout.workspace_width > 0 {
+            line.push(theme.fg(
+                ThemeColor::Dim,
+                cell(&row.workspace, layout.workspace_width),
+            ));
+            line.push(crate::Span::styled(
+                "  ".to_string(),
+                ratatui::style::Style::default(),
+            ));
+        }
         let details = layout
             .details
             .get(&row.identity)

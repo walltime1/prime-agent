@@ -164,6 +164,7 @@ async fn run_cells(kernel_python: &std::path::Path, calls: Vec<(&str, Value)>) -
     let engine = create_session(SessionEngineConfig {
         approval_gate: None,
         on_switch_to_yolo: None,
+        workspace_selection: pa_core::session_engine::engine::WorkspaceSelection::Inherit,
         on_late_sent_agent_message: None,
         semantic_edges: None,
         cron_store: None,
@@ -404,6 +405,9 @@ async fn stop_cell_stops_only_the_named_backgrounded_cell_then_runs_the_code() {
         pa_core::IpythonToolOptions {
             provisioner: std::sync::Arc::new(provisioner),
             on_late_sent_agent_message: None,
+            approval_gate: None,
+            cwd: dir.path().to_path_buf(),
+            on_switch_to_yolo: None,
         },
     );
 

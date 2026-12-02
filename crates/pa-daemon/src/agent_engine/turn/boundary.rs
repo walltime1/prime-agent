@@ -124,7 +124,7 @@ impl AgentSessionEngine {
             drop(guard);
             if let Some(pending) = pending {
                 let options = pa_core::session_engine::refine::RefineOptions {
-                    global: pending.global,
+                    global: false,
                     instructions: pending.instructions,
                     rollback_id: None,
                 };
@@ -259,7 +259,6 @@ mod tests {
                 .runtime
                 .block_on(session.turn_boundary.schedule_refine(PendingRefine {
                     instructions: Some("Verify the completed outcome".to_string()),
-                    global: false,
                 }));
         }
         let mut events = Vec::new();

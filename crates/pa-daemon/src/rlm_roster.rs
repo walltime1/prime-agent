@@ -208,6 +208,9 @@ pub fn passive_child_summary(child: &PassiveRlmChild) -> Value {
     if edge.decision_child {
         object.insert("decisionChild".to_string(), json!(true));
     }
+    if let Some(workspace) = pa_types::workspace::read_session_workspace_for_log(&info.path) {
+        object.insert("workspace".to_string(), json!(workspace));
+    }
     // The persisted thinking level rides the passive-child row: the
     // agents-view Model column keeps rendering "model:level" for
     // passivated subagents.

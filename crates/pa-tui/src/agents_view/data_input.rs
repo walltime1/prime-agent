@@ -86,6 +86,35 @@ impl AgentsViewMode {
         if self.starred_only && !scope_active {
             retain_agent_trees(&mut rows, |row| self.is_starred(row));
         }
+        // The cycle order comes from the rows before the workspace filter narrows them.
+        let mut workspace_choices: Vec<String> = rows
+            .iter()
+            .filter(|row| row.kind == RowKind::Agent)
+            .map(|row| row.workspace.clone())
+            .collect();
+        workspace_choices
+            .sort_by(|a, b| (a == "global").cmp(&(b == "global")).then_with(|| a.cmp(b)));
+        workspace_choices.dedup();
+        self.workspace_choices = workspace_choices;
+        if let Some(wanted) = self.workspace_filter.as_deref().filter(|_| !scope_active) {
+            let matching_parents: std::collections::HashSet<String> = rows
+                .iter()
+                .filter(|row| row.kind == RowKind::Agent && row.workspace == wanted)
+                .map(|row| row.identity.clone())
+                .collect();
+            rows.retain(|row| {
+                if row.kind == RowKind::Agent {
+                    matching_parents.contains(&row.identity)
+                } else {
+                    row.parent_identity
+                        .as_ref()
+                        .is_some_and(|parent| matching_parents.contains(parent))
+                }
+            });
+        }
+        if !self.show_archived && !scope_active {
+            self.drop_archived_trees(&mut rows);
+        }
         // The entry anchor's row may be nested: add its ancestors to the expansion below so this
         // pass reveals it.
         if let (true, Some(anchor)) = (
@@ -568,6 +597,36 @@ impl AgentsViewMode {
         }
         if self.keybindings.matches(key, "app.agents.starred") {
             self.toggle_starred_only();
+            return;
+        }
+        if key == "ctrl+f" || key == "alt+w" {
+            // all -> each workspace in the rows (global last) -> all.
+            self.workspace_filter = match self.workspace_filter.as_deref() {
+                None => self.workspace_choices.first().cloned(),
+                Some(current) => self
+                    .workspace_choices
+                    .iter()
+                    .position(|name| name == current)
+                    .and_then(|index| self.workspace_choices.get(index + 1))
+                    .cloned(),
+            };
+            self.rebuild_rows();
+            let status = match &self.workspace_filter {
+                Some(name) => format!("Filtered to workspace '{name}' (ctrl+f: next)"),
+                None => "Showing all workspaces".to_string(),
+            };
+            self.set_status(&status);
+            return;
+        }
+        // `app.agents.archive` (default ctrl+a) and `app.agents.archived` (default ctrl+e): the
+        // search editor is append-only, so both Ctrl keys are free and work while a query
+        // narrows the list.
+        if self.keybindings.matches(key, "app.agents.archive") {
+            self.toggle_archive_for_selected();
+            return;
+        }
+        if self.keybindings.matches(key, "app.agents.archived") {
+            self.toggle_show_archived();
             return;
         }
         // `app.agents.rename` (default ctrl+r, empty editor only, before the delete arm):

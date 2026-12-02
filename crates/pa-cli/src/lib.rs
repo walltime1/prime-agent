@@ -15,6 +15,7 @@
 
 // Internal ported modules are crate-private: the only public API is the
 // runtime boundary below (see crates/pa-cli/README.md).
+pub(crate) mod agent_blueprint;
 pub(crate) mod args;
 pub(crate) mod client_settings;
 pub(crate) mod client_traces;
@@ -124,7 +125,7 @@ fn main_impl(args: &[String], runtime: &dyn mode::Runtime) -> Result<i32, String
         return Ok(crate::config_command::run());
     }
 
-    let parsed = args::parse_args(&args);
+    let mut parsed = args::parse_args(&args);
     if !parsed.diagnostics.is_empty() {
         for diagnostic in &parsed.diagnostics {
             let label = if diagnostic.is_error {
@@ -166,7 +167,26 @@ fn main_impl(args: &[String], runtime: &dyn mode::Runtime) -> Result<i32, String
         return Ok(0);
     }
 
+    if let Some(workspace) = parsed.workspace.as_deref() {
+        crate::config::require_agent_dir()?;
+        let agent_dir = pa_types::platform::agent_dir()
+            .ok_or_else(|| "Cannot resolve agent directory".to_string())?;
+        let target = if matches!(
+            workspace.trim().to_ascii_lowercase().as_str(),
+            "off" | "clear" | "global" | "none"
+        ) {
+            None
+        } else {
+            Some(workspace.trim())
+        };
+        pa_types::workspace::write_active_workspace(&agent_dir, target)
+            .map_err(|err| format!("Failed to set workspace: {err}"))?;
+    }
+
     crate::config::require_agent_dir()?;
+    // After the `--workspace` default-pointer write above: a blueprint's workspace selects this
+    // session's workspace without changing the default for new sessions.
+    agent_blueprint::apply_agent_blueprint(&mut parsed, &crate::config::get_agent_dir())?;
 
     if parsed.export.is_some() {
         // The TS product only reaches the export subsystem through the `session
@@ -311,6 +331,20 @@ fn main_impl(args: &[String], runtime: &dyn mode::Runtime) -> Result<i32, String
             telemetry_disabled,
         ),
         session: mode::SessionOptions {
+            workspace_selection: match parsed
+                .workspace
+                .as_deref()
+                .map(|name| name.trim().to_ascii_lowercase())
+                .as_deref()
+            {
+                None => pa_core::session_engine::engine::WorkspaceSelection::Inherit,
+                Some("off" | "clear" | "global" | "none") => {
+                    pa_core::session_engine::engine::WorkspaceSelection::Global
+                }
+                Some(name) => {
+                    pa_core::session_engine::engine::WorkspaceSelection::Named(name.to_string())
+                }
+            },
             continue_recent: parsed.continue_,
             resume_bare: parsed.resume_bare,
             resume: parsed.resume.clone(),

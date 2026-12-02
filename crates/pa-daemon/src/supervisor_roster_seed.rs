@@ -318,6 +318,9 @@ impl SeededRosterEntry {
         if edge.decision_child {
             summary["decisionChild"] = json!(true);
         }
+        if let Some(workspace) = pa_types::workspace::read_session_workspace_for_log(child) {
+            summary["workspace"] = json!(workspace);
+        }
         Self {
             agent_id: roster_agent_id_for_summary(&summary),
             child_file: canonical_session_path(child).to_string_lossy().to_string(),

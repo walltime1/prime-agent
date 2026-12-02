@@ -955,6 +955,7 @@ pub(crate) async fn build_headless_engine_with(
             on_background_cell: None,
             approval_gate: None,
             on_switch_to_yolo: None,
+            workspace_selection: options.session.workspace_selection.clone(),
             on_late_sent_agent_message,
             cron_store: None,
             semantic_edges,

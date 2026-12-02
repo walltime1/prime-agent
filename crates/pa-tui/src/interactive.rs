@@ -281,8 +281,9 @@ pub trait InteractionTelemetry: Send + Sync {
     ) -> Pin<Box<dyn Future<Output = ()> + Send + '_>>;
     /// An agents-view action ran (`tui agents action`). Actions include `program_shown`, `renamed`,
     /// `content_search` (ctrl+g switched the search to message text), `starred` (ctrl+p starred a
-    /// session), and `starred_filter` (ctrl+s listed only starred sessions). Only adoption counts
-    /// are recorded.
+    /// session), `starred_filter` (ctrl+s listed only starred sessions), `archived` (ctrl+a archived
+    /// a session), and `archived_filter` (ctrl+e showed archived sessions). Only adoption counts are
+    /// recorded.
     fn agents_view_action(
         &self,
         action: &'static str,
@@ -301,6 +302,17 @@ pub trait InteractionTelemetry: Send + Sync {
     fn live_tool_timer_started(&self) -> Pin<Box<dyn Future<Output = ()> + Send + '_>>;
     /// Count assistant messages that settled with a mermaid diagram while diagram rendering is on.
     fn mermaid_rendered(&self) -> Pin<Box<dyn Future<Output = ()> + Send + '_>>;
+}
+
+/// The `--workspace` choice for the first session this process attaches (a
+/// workspace name, or `global`), taken once so later opens keep their own.
+static STARTUP_WORKSPACE: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+/// Hand the `--workspace` choice to the first attach of this process.
+pub fn set_startup_workspace(workspace: Option<String>) {
+    *STARTUP_WORKSPACE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = workspace;
 }
 
 /// Options for one interactive run. `Debug` skips the telemetry handle (the trait object is not

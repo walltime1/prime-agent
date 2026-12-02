@@ -1311,6 +1311,7 @@ impl AgentSessionEngine {
             },
             approval_gate: Some(Arc::clone(&self.approval_gate)),
             on_switch_to_yolo,
+            workspace_selection: pa_core::session_engine::engine::WorkspaceSelection::Inherit,
             on_late_sent_agent_message,
             semantic_edges,
             telemetry,

@@ -6,6 +6,7 @@
 use super::*;
 
 mod activity_lines;
+mod archived;
 mod click_surface;
 mod cost_aggregates;
 mod delete_stop;
@@ -29,6 +30,7 @@ mod search_selection;
 mod selection_churn;
 mod shell_enter;
 mod stars;
+mod workspace_filter;
 
 /// One idle row under test plus a holder row that keeps the selection, with the given title
 /// and one model id. The cost/age stay fixed so the expected rows are exact.
@@ -57,6 +59,7 @@ fn mode_with_row(title: &str, model: &str) -> (AgentsViewMode, usize) {
         summary: serde_json::json!({ "sessionName": title }),
         title: title.to_string(),
         model: model.to_string(),
+        workspace: "global".to_string(),
         cost: 0.0,
         age: "1s".to_string(),
         depth: 0,
