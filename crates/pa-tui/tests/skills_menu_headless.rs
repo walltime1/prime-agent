@@ -9,7 +9,6 @@ mod support;
 use std::os::unix::net::UnixListener;
 use std::path::PathBuf;
 
-use anyhow::Result;
 use pa_tui::interactive::{
     run_interactive, HeadlessPlan, HeadlessStep, InteractiveOptions, UiMode,
 };
@@ -125,176 +124,9 @@ impl MockSupervisor {
     }
 }
 
-/// A minimal settings seam: every getter returns its TS default, writes succeed without
-/// persistence. The skill-commands flag starts at the TS default (true), not `bool::default`.
-struct StubSettings {
-    enable_skill_commands: std::sync::Mutex<bool>,
-}
-
-impl Default for StubSettings {
-    fn default() -> Self {
-        Self {
-            enable_skill_commands: std::sync::Mutex::new(true),
-        }
-    }
-}
-
-impl pa_tui::client_settings::ClientSettings for StubSettings {
-    fn compaction_threshold_percent(&self) -> f64 {
-        95.0
-    }
-    fn set_compaction_threshold_percent(&self, _percent: f64) -> Result<()> {
-        Ok(())
-    }
-
-    fn theme(&self) -> Option<String> {
-        None
-    }
-    fn set_theme(&self, _theme: &str) -> Result<()> {
-        Ok(())
-    }
-    fn show_images(&self) -> bool {
-        true
-    }
-    fn set_show_images(&self, _enabled: bool) -> Result<()> {
-        Ok(())
-    }
-    fn clear_on_shrink(&self) -> bool {
-        false
-    }
-    fn set_clear_on_shrink(&self, _enabled: bool) -> Result<()> {
-        Ok(())
-    }
-    fn show_terminal_progress(&self) -> bool {
-        false
-    }
-    fn set_show_terminal_progress(&self, _enabled: bool) -> Result<()> {
-        Ok(())
-    }
-    fn image_auto_resize(&self) -> bool {
-        true
-    }
-    fn set_image_auto_resize(&self, _enabled: bool) -> Result<()> {
-        Ok(())
-    }
-    fn block_images(&self) -> bool {
-        false
-    }
-    fn set_block_images(&self, _blocked: bool) -> Result<()> {
-        Ok(())
-    }
-    fn image_model(&self) -> Option<String> {
-        None
-    }
-    fn enable_skill_commands(&self) -> bool {
-        *self
-            .enable_skill_commands
-            .lock()
-            .expect("skill commands lock")
-    }
-    fn set_enable_skill_commands(&self, enabled: bool) -> Result<()> {
-        *self
-            .enable_skill_commands
-            .lock()
-            .expect("skill commands lock") = enabled;
-        Ok(())
-    }
-    fn enable_builtin_skills(&self) -> bool {
-        true
-    }
-    fn set_enable_builtin_skills(&self, _enabled: bool) -> Result<()> {
-        Ok(())
-    }
-    fn show_hardware_cursor(&self) -> bool {
-        false
-    }
-    fn set_show_hardware_cursor(&self, _enabled: bool) -> Result<()> {
-        Ok(())
-    }
-    fn editor_padding_x(&self) -> u64 {
-        0
-    }
-    fn set_editor_padding_x(&self, _padding: u64) -> Result<()> {
-        Ok(())
-    }
-    fn autocomplete_max_visible(&self) -> u64 {
-        5
-    }
-    fn set_autocomplete_max_visible(&self, _max_visible: u64) -> Result<()> {
-        Ok(())
-    }
-    fn quiet_startup(&self) -> bool {
-        false
-    }
-    fn set_quiet_startup(&self, _quiet: bool) -> Result<()> {
-        Ok(())
-    }
-    fn idle_eviction_minutes(&self) -> String {
-        "90".to_string()
-    }
-    fn set_idle_eviction_minutes(&self, _value: &str) -> Result<()> {
-        Ok(())
-    }
-    fn mermaid_rendering_mode(&self) -> String {
-        "streaming".to_string()
-    }
-    fn set_mermaid_rendering_mode(&self, _mode: &str) -> Result<()> {
-        Ok(())
-    }
-    fn tree_filter_mode(&self) -> String {
-        "user-only".to_string()
-    }
-    fn set_tree_filter_mode(&self, _mode: &str) -> Result<()> {
-        Ok(())
-    }
-    fn default_service_tier(&self) -> String {
-        "default".to_string()
-    }
-    fn set_default_service_tier(&self, _tier: &str) -> Result<()> {
-        Ok(())
-    }
-    fn chat_detail(&self) -> String {
-        "details".to_string()
-    }
-    fn set_chat_detail(&self, _detail: &str) -> Result<()> {
-        Ok(())
-    }
-    fn factory_enabled(&self) -> bool {
-        false
-    }
-    fn set_factory_enabled(&self, _enabled: bool) -> Result<()> {
-        Ok(())
-    }
-    fn warnings_anthropic_extra_usage(&self) -> bool {
-        true
-    }
-    fn set_warnings_anthropic_extra_usage(&self, _enabled: bool) -> Result<()> {
-        Ok(())
-    }
-    fn update_channel(&self) -> Option<String> {
-        None
-    }
-    fn set_update_channel(&self, _channel: &str) -> Result<()> {
-        Ok(())
-    }
-    fn telemetry_status(&self) -> String {
-        String::new()
-    }
-    fn set_telemetry_enabled(&self, _enabled: bool) -> Result<String> {
-        Ok(String::new())
-    }
-    fn effective_update_channel(&self, version: &str) -> String {
-        if version.contains("-beta") {
-            "nightly".to_string()
-        } else {
-            "stable".to_string()
-        }
-    }
-}
-
 fn options(socket: PathBuf) -> InteractiveOptions {
     InteractiveOptions {
-        client_settings: Some(std::sync::Arc::new(StubSettings::default())),
+        client_settings: Some(std::sync::Arc::new(support::FakeClientSettings::default())),
         ..support::options(socket)
     }
 }
@@ -408,7 +240,6 @@ fn skills_surface_without_a_settings_seam() {
 
 #[test]
 fn disabled_skill_commands_stay_out_of_the_menu() {
-    use pa_tui::client_settings::ClientSettings;
     std::env::remove_var("TMUX");
     let dir = tempfile::TempDir::new().expect("temp dir");
     let socket = dir.path().join("tui.sock");
@@ -420,10 +251,12 @@ fn disabled_skill_commands_stay_out_of_the_menu() {
         .build()
         .expect("tokio runtime");
     let mut opts = options(socket);
-    let settings = std::sync::Arc::new(StubSettings::default());
-    settings
-        .set_enable_skill_commands(false)
-        .expect("pin settings");
+    let settings = std::sync::Arc::new(support::FakeClientSettings::new(
+        pa_tui::client_settings::ClientSettingsSnapshot {
+            enable_skill_commands: false,
+            ..Default::default()
+        },
+    ));
     opts.client_settings = Some(settings);
     let plan = HeadlessPlan {
         steps: vec![

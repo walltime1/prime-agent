@@ -8,9 +8,8 @@
 mod support;
 
 use std::os::unix::net::UnixListener;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
-use anyhow::Result;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use pa_tui::interactive::{HeadlessPlan, HeadlessStep, InteractiveOptions};
 use serde_json::{json, Value};
@@ -103,171 +102,8 @@ fn attach_data(id: &str, session: &MockSession) -> Value {
     })
 }
 
-/// A minimal settings seam for the harness: every getter returns its TS default; the `chatDetail`
-/// pair is stateful — the store models the settings file a fresh process re-reads.
-#[derive(Default)]
-struct StubSettings {
-    chat_detail: Mutex<Option<String>>,
-}
-
-impl StubSettings {
-    /// The stored level (what the settings file holds after a save).
-    fn stored(&self) -> Option<String> {
-        self.chat_detail.lock().expect("chat detail lock").clone()
-    }
-}
-
-impl pa_tui::client_settings::ClientSettings for StubSettings {
-    fn compaction_threshold_percent(&self) -> f64 {
-        95.0
-    }
-    fn set_compaction_threshold_percent(&self, _percent: f64) -> Result<()> {
-        Ok(())
-    }
-
-    fn theme(&self) -> Option<String> {
-        None
-    }
-    fn image_model(&self) -> Option<String> {
-        None
-    }
-    fn default_service_tier(&self) -> String {
-        "default".to_string()
-    }
-    fn set_default_service_tier(&self, _tier: &str) -> Result<()> {
-        Ok(())
-    }
-    fn set_theme(&self, _theme: &str) -> Result<()> {
-        Ok(())
-    }
-    fn show_images(&self) -> bool {
-        true
-    }
-    fn set_show_images(&self, _enabled: bool) -> Result<()> {
-        Ok(())
-    }
-    fn clear_on_shrink(&self) -> bool {
-        false
-    }
-    fn set_clear_on_shrink(&self, _enabled: bool) -> Result<()> {
-        Ok(())
-    }
-    fn show_terminal_progress(&self) -> bool {
-        false
-    }
-    fn set_show_terminal_progress(&self, _enabled: bool) -> Result<()> {
-        Ok(())
-    }
-    fn image_auto_resize(&self) -> bool {
-        true
-    }
-    fn set_image_auto_resize(&self, _enabled: bool) -> Result<()> {
-        Ok(())
-    }
-    fn block_images(&self) -> bool {
-        false
-    }
-    fn set_block_images(&self, _blocked: bool) -> Result<()> {
-        Ok(())
-    }
-    fn enable_skill_commands(&self) -> bool {
-        true
-    }
-    fn set_enable_skill_commands(&self, _enabled: bool) -> Result<()> {
-        Ok(())
-    }
-    fn enable_builtin_skills(&self) -> bool {
-        true
-    }
-    fn set_enable_builtin_skills(&self, _enabled: bool) -> Result<()> {
-        Ok(())
-    }
-    fn show_hardware_cursor(&self) -> bool {
-        false
-    }
-    fn set_show_hardware_cursor(&self, _enabled: bool) -> Result<()> {
-        Ok(())
-    }
-    fn editor_padding_x(&self) -> u64 {
-        0
-    }
-    fn set_editor_padding_x(&self, _padding: u64) -> Result<()> {
-        Ok(())
-    }
-    fn autocomplete_max_visible(&self) -> u64 {
-        5
-    }
-    fn set_autocomplete_max_visible(&self, _max_visible: u64) -> Result<()> {
-        Ok(())
-    }
-    fn quiet_startup(&self) -> bool {
-        false
-    }
-    fn set_quiet_startup(&self, _quiet: bool) -> Result<()> {
-        Ok(())
-    }
-    fn idle_eviction_minutes(&self) -> String {
-        "90".to_string()
-    }
-    fn set_idle_eviction_minutes(&self, _value: &str) -> Result<()> {
-        Ok(())
-    }
-    fn mermaid_rendering_mode(&self) -> String {
-        "streaming".to_string()
-    }
-    fn set_mermaid_rendering_mode(&self, _mode: &str) -> Result<()> {
-        Ok(())
-    }
-    fn tree_filter_mode(&self) -> String {
-        "user-only".to_string()
-    }
-    fn set_tree_filter_mode(&self, _mode: &str) -> Result<()> {
-        Ok(())
-    }
-    fn chat_detail(&self) -> String {
-        // `getChatDetail`: unset reads as the `overview` startup level (the collapse mode; operator
-        // directive 2026-09-28).
-        self.stored().unwrap_or_else(|| "overview".to_string())
-    }
-    fn set_chat_detail(&self, detail: &str) -> Result<()> {
-        *self.chat_detail.lock().expect("chat detail lock") = Some(detail.to_string());
-        Ok(())
-    }
-    fn factory_enabled(&self) -> bool {
-        false
-    }
-    fn set_factory_enabled(&self, _enabled: bool) -> Result<()> {
-        Ok(())
-    }
-    fn warnings_anthropic_extra_usage(&self) -> bool {
-        true
-    }
-    fn set_warnings_anthropic_extra_usage(&self, _enabled: bool) -> Result<()> {
-        Ok(())
-    }
-    fn update_channel(&self) -> Option<String> {
-        None
-    }
-    fn set_update_channel(&self, _channel: &str) -> Result<()> {
-        Ok(())
-    }
-    fn telemetry_status(&self) -> String {
-        String::new()
-    }
-    fn set_telemetry_enabled(&self, _enabled: bool) -> Result<String> {
-        Ok(String::new())
-    }
-    fn effective_update_channel(&self, version: &str) -> String {
-        if version.contains("-beta") {
-            "nightly".to_string()
-        } else {
-            "stable".to_string()
-        }
-    }
-}
-
 fn run_plan(
-    settings: Arc<StubSettings>,
+    settings: Arc<support::FakeClientSettings>,
     session: MockSession,
     steps: Vec<HeadlessStep>,
 ) -> Vec<String> {
@@ -311,7 +147,7 @@ fn wait_label(label: &str) -> HeadlessStep {
 fn ctrl_o_pick_persists_and_a_later_chat_reopens_at_it() {
     // Run one: an unset store, so the chat starts at the `overview` startup level (the collapse
     // mode); one Ctrl+O reveals the thinking (details-with-thinking) and saves it.
-    let run_one = Arc::new(StubSettings::default());
+    let run_one = Arc::new(support::FakeClientSettings::default());
     let frames = run_plan(
         run_one.clone(),
         MockSession {
@@ -335,16 +171,19 @@ fn ctrl_o_pick_persists_and_a_later_chat_reopens_at_it() {
         "ctrl+o reveals the thinking level: {all}"
     );
     assert_eq!(
-        run_one.stored().as_deref(),
-        Some("details"),
+        pa_tui::client_settings::ClientSettings::snapshot(run_one.as_ref()).chat_detail,
+        "details",
         "the ctrl+o pick saves the chatDetail setting"
     );
 
     // Run two: a fresh process whose store carries the saved level, opening a different chat. TS
     // #2709 (`next = createMode(harness)`): it starts at `details`, no key pressed.
-    let run_two = Arc::new(StubSettings {
-        chat_detail: Mutex::new(Some("details".to_string())),
-    });
+    let run_two = Arc::new(support::FakeClientSettings::new(
+        pa_tui::client_settings::ClientSettingsSnapshot {
+            chat_detail: "details".to_string(),
+            ..Default::default()
+        },
+    ));
     let frames = run_plan(
         run_two.clone(),
         MockSession {
@@ -364,17 +203,20 @@ fn ctrl_o_pick_persists_and_a_later_chat_reopens_at_it() {
         "a later chat renders the saved details level: {all}"
     );
     assert_eq!(
-        run_two.stored().as_deref(),
-        Some("details"),
+        pa_tui::client_settings::ClientSettings::snapshot(run_two.as_ref()).chat_detail,
+        "details",
         "opening at the saved level re-saves nothing"
     );
 }
 
 #[test]
 fn the_cycle_saves_the_overview_wrap_too() {
-    let settings = Arc::new(StubSettings {
-        chat_detail: Mutex::new(Some("all".to_string())),
-    });
+    let settings = Arc::new(support::FakeClientSettings::new(
+        pa_tui::client_settings::ClientSettingsSnapshot {
+            chat_detail: "all".to_string(),
+            ..Default::default()
+        },
+    ));
     let frames = run_plan(
         settings.clone(),
         MockSession {
@@ -394,8 +236,8 @@ fn the_cycle_saves_the_overview_wrap_too() {
         "ctrl+o wraps all -> overview: {all}"
     );
     assert_eq!(
-        settings.stored().as_deref(),
-        Some("overview"),
+        pa_tui::client_settings::ClientSettings::snapshot(settings.as_ref()).chat_detail,
+        "overview",
         "the wrap saves the overview level"
     );
 }

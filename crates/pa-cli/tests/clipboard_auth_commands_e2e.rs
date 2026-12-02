@@ -9,9 +9,9 @@
     clippy::cast_precision_loss
 )]
 
-//! End-to-end verifier for the clipboard/auth/update command group: a scripted
-//! daemon session driven headlessly — `/copy`, `/import`, `/traces`, `/login`,
-//! `/logout`, and `/update` through their composition-root hooks.
+//! End-to-end verifier for the clipboard/auth command group: a scripted
+//! daemon session driven headlessly — `/copy`, `/import`, `/login`, and
+//! `/logout` through their composition-root hooks.
 #![cfg(unix)]
 
 use std::path::{Path, PathBuf};
@@ -210,148 +210,6 @@ use pa_tui::provider_auth::{
     ProviderAuthFuture, ProviderAuthOutcome, ProviderRow, ProviderRowsFuture,
     ProviderWarningFuture, PRIME_INFERENCE_PROVIDER_ID,
 };
-use pa_tui::traces::{
-    TraceLoginOutcome, TracePreviewInfo, TracePreviewOutcome, TraceUploadAllNote,
-    TraceUploadAllNoteSender, TraceUploadAllReport, TraceUploadCancel, TraceUploadStatus,
-    TracesCommands, TracesCommandsHandle, TracesFuture,
-};
-use pa_tui::update_command::{UpdateCommands, UpdateCommandsHandle};
-
-struct ScriptedTraces {
-    credential: Mutex<Option<String>>,
-    enabled: Mutex<Vec<bool>>,
-    set_calls: Mutex<Vec<bool>>,
-    logins: Mutex<std::collections::VecDeque<TraceLoginOutcome>>,
-    uploads: Mutex<std::collections::VecDeque<pa_tui::traces::TraceUploadReport>>,
-}
-
-impl ScriptedTraces {
-    fn new(credential: Option<String>) -> Self {
-        ScriptedTraces {
-            credential: Mutex::new(credential),
-            enabled: Mutex::new(vec![false]),
-            set_calls: Mutex::new(Vec::new()),
-            logins: Mutex::new(std::collections::VecDeque::default()),
-            uploads: Mutex::new(std::collections::VecDeque::default()),
-        }
-    }
-
-    fn handle(self: &Arc<Self>) -> TracesCommandsHandle {
-        TracesCommandsHandle(Arc::clone(self) as Arc<dyn TracesCommands>)
-    }
-}
-
-impl TracesCommands for ScriptedTraces {
-    fn enabled(&self) -> TracesFuture<bool> {
-        let last = self
-            .enabled
-            .lock()
-            .unwrap()
-            .last()
-            .copied()
-            .unwrap_or(false);
-        Box::pin(async move { last })
-    }
-
-    fn set_enabled(&self, enabled: bool) -> TracesFuture<anyhow::Result<()>> {
-        self.enabled.lock().unwrap().push(enabled);
-        self.set_calls.lock().unwrap().push(enabled);
-        Box::pin(async move { Ok(()) })
-    }
-
-    fn credential(&self) -> TracesFuture<Option<String>> {
-        let credential = self.credential.lock().unwrap().clone();
-        Box::pin(async move { credential })
-    }
-
-    fn preview(&self, session_file: Option<&str>) -> TracesFuture<TracePreviewOutcome> {
-        // The scripted preview: a session file renders the ready block header.
-        let outcome = match session_file {
-            Some(file) => TracePreviewOutcome::Ready(Box::new(TracePreviewInfo {
-                session_file: file.to_string(),
-                size: 64,
-                max_bytes: 20 * 1024 * 1024,
-                uploadable: true,
-                endpoint: "https://api.primeintellect.ai/api/v1/agent-traces/sessions/s"
-                    .to_string(),
-                session_id: "s".to_string(),
-                trace_id: "s".to_string(),
-                parent_session_id: None,
-                git_repo: None,
-                git_commit: None,
-                content_preview: "{\"type\":\"session\"}".to_string(),
-                truncated: false,
-            })),
-            None => TracePreviewOutcome::NoSessionFile,
-        };
-        Box::pin(async move { outcome })
-    }
-
-    fn upload_current(
-        &self,
-        _session_file: Option<&str>,
-    ) -> TracesFuture<pa_tui::traces::TraceUploadReport> {
-        // The scripted one-shot upload: the queued reports answer in order.
-        let report =
-            self.uploads
-                .lock()
-                .unwrap()
-                .pop_front()
-                .unwrap_or(pa_tui::traces::TraceUploadReport {
-                    status: TraceUploadStatus::Uploaded,
-                    text: "Trace uploaded (64 bytes).".to_string(),
-                });
-        Box::pin(async move { report })
-    }
-
-    fn upload_all(
-        &self,
-        _session_dir: Option<&str>,
-        progress: TraceUploadAllNoteSender,
-        cancel: TraceUploadCancel,
-    ) -> TracesFuture<TraceUploadAllReport> {
-        // The scripted sweep: two files upload with a live counter; the hold
-        // keeps the run in flight across a second submit.
-        Box::pin(async move {
-            let _ = cancel;
-            let _ = progress.send(TraceUploadAllNote::Progress {
-                completed: 0,
-                total: 2,
-            });
-            tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
-            let _ = progress.send(TraceUploadAllNote::Progress {
-                completed: 2,
-                total: 2,
-            });
-            TraceUploadAllReport {
-                total: 2,
-                uploaded: 2,
-                failed: 0,
-                skipped: 0,
-                bytes_stored: 128,
-                log_path: "/agent/logs/agent-traces.log".to_string(),
-            }
-        })
-    }
-
-    fn login(
-        &self,
-        _panel: pa_tui::auth_panel::AuthPanelHandle,
-    ) -> TracesFuture<TraceLoginOutcome> {
-        // The scripted login flow: the queued outcomes answer in order.
-        let outcome = self.logins.lock().unwrap().pop_front().unwrap_or_else(|| {
-            if self.credential.lock().unwrap().is_some() {
-                TraceLoginOutcome::Status(
-                    "Saved API key for Prime Agent Traces. Credentials saved to /agent/auth.json."
-                        .to_string(),
-                )
-            } else {
-                TraceLoginOutcome::Cancelled
-            }
-        });
-        Box::pin(async move { outcome })
-    }
-}
 
 /// The login/logout flows the scripted hook serves (one API-key provider).
 struct ScriptedProviderAuth {
@@ -524,20 +382,6 @@ impl ProviderAuthCommands for ScriptedProviderAuth {
     }
 }
 
-/// The `/update` funnel the verifier scripts: record the run, answer a fixed outcome.
-struct ScriptedUpdate {
-    calls: Mutex<u32>,
-    outcome: Result<String, String>,
-}
-
-impl UpdateCommands for ScriptedUpdate {
-    fn run_update(&self) -> pa_tui::update_command::UpdateRunFuture {
-        *self.calls.lock().unwrap() += 1;
-        let outcome = self.outcome.clone();
-        Box::pin(async move { outcome })
-    }
-}
-
 /// The interactive options over one attached scripted session, hooks injected.
 #[allow(clippy::too_many_arguments)]
 fn command_options(
@@ -546,9 +390,7 @@ fn command_options(
     session_dir: &Path,
     script_path: &Path,
     session_id: &str,
-    traces: Option<TracesCommandsHandle>,
     provider_auth: Option<pa_tui::provider_auth::ProviderAuthCommandsHandle>,
-    update_commands: Option<UpdateCommandsHandle>,
 ) -> pa_tui::interactive::InteractiveOptions {
     pa_tui::interactive::InteractiveOptions {
         socket_path: socket.to_path_buf(),
@@ -575,9 +417,7 @@ fn command_options(
         onboarding: None,
         telemetry_disabled: None,
         client_auth: None,
-        traces,
         provider_auth,
-        update_commands,
         telemetry: None,
         keybindings: pa_tui::keybindings::KeybindingsManager::new(),
         session_rlm_depth: None,
@@ -680,8 +520,6 @@ async fn tui_copy_emits_the_ts_osc52_sequence() {
         &script_path,
         &session_id,
         None,
-        None,
-        None,
     );
     let plan = pa_tui::interactive::HeadlessPlan {
         steps: vec![
@@ -758,8 +596,6 @@ async fn tui_copy_toast_coalesces_consecutive_copies_and_auto_dismisses() {
         &session_dir,
         &script_path,
         &session_id,
-        None,
-        None,
         None,
     );
     let plan = pa_tui::interactive::HeadlessPlan {
@@ -874,11 +710,9 @@ async fn tui_prime_login_renders_the_inline_team_picker() {
         &session_dir,
         &script_path,
         &session_id,
-        None,
         Some(pa_tui::provider_auth::ProviderAuthCommandsHandle(
             Arc::clone(&auth) as Arc<dyn ProviderAuthCommands>,
         )),
-        None,
     );
     let plan = pa_tui::interactive::HeadlessPlan {
         steps: vec![
@@ -997,11 +831,9 @@ async fn tui_prime_login_escape_keeps_the_default_team_status() {
         &session_dir,
         &script_path,
         &session_id,
-        None,
         Some(pa_tui::provider_auth::ProviderAuthCommandsHandle(
             Arc::clone(&auth) as Arc<dyn ProviderAuthCommands>,
         )),
-        None,
     );
     let plan = pa_tui::interactive::HeadlessPlan {
         steps: vec![
@@ -1070,8 +902,6 @@ async fn tui_import_replaces_the_session_from_a_fixture() {
         &session_dir,
         &script_path,
         &session_id,
-        None,
-        None,
         None,
     );
     // The fixture: the exported branch, plus a copy whose header cwd points at a gone directory.
@@ -1143,8 +973,6 @@ async fn tui_import_replaces_the_session_from_a_fixture() {
         &script_path,
         &fresh_id,
         None,
-        None,
-        None,
     );
     let plan = pa_tui::interactive::HeadlessPlan {
         steps: vec![
@@ -1208,8 +1036,6 @@ async fn tui_import_replaces_the_session_from_a_fixture() {
         &script_path,
         &fresh_id,
         None,
-        None,
-        None,
     );
     let plan = pa_tui::interactive::HeadlessPlan {
         steps: vec![pa_tui::interactive::HeadlessStep::Submit(
@@ -1225,356 +1051,6 @@ async fn tui_import_replaces_the_session_from_a_fixture() {
     assert!(
         rendered_frames(&outcome).contains("Usage: /import <path.jsonl>"),
         "the usage error renders"
-    );
-}
-
-// /traces
-
-#[tokio::test]
-async fn tui_traces_renders_status_and_toggles_the_setting() {
-    let dir = tempfile::TempDir::new().expect("temp dir");
-    let agent_dir = dir.path().join("agent");
-    let session_dir = agent_dir.join("sessions");
-    std::fs::create_dir_all(&session_dir).expect("session dir");
-    let supervisor = spawn_supervisor(dir.path());
-    let script = serde_json::json!({ "engine": "faux", "responses": [
-        { "text": "ok" },
-    ] });
-    let script_path = dir.path().join("script.json");
-    std::fs::write(&script_path, script.to_string()).expect("write script");
-    let session_id = create_session_via_daemon(
-        &supervisor.socket,
-        &script_path,
-        &script,
-        dir.path(),
-        &session_dir,
-    )
-    .await;
-    let traces = Arc::new(ScriptedTraces::new(Some("PRIME_API_KEY".to_string())));
-    let traces_view = Arc::clone(&traces);
-    let options = command_options(
-        &supervisor.socket,
-        dir.path(),
-        &session_dir,
-        &script_path,
-        &session_id,
-        Some(traces.handle()),
-        None,
-        None,
-    );
-    let plan = pa_tui::interactive::HeadlessPlan {
-        steps: vec![
-            pa_tui::interactive::HeadlessStep::Submit("/traces".to_string()),
-            pa_tui::interactive::HeadlessStep::Submit("/traces on".to_string()),
-            pa_tui::interactive::HeadlessStep::Submit("/traces off".to_string()),
-            pa_tui::interactive::HeadlessStep::Submit("/traces sideways".to_string()),
-            pa_tui::interactive::HeadlessStep::Submit("/traces preview".to_string()),
-            pa_tui::interactive::HeadlessStep::Submit("/traces upload".to_string()),
-        ],
-        width: 120,
-        height: 36,
-    };
-    let outcome =
-        pa_tui::interactive::run_interactive(options, pa_tui::interactive::UiMode::Headless(plan))
-            .await
-            .expect("interactive run");
-    let rendered = rendered_frames(&outcome);
-    assert!(
-        rendered.contains("Trace Sharing"),
-        "the status block renders:\n{rendered}"
-    );
-    assert!(
-        rendered.contains("Automatic uploads: Disabled"),
-        "the flag row renders:\n{rendered}"
-    );
-    assert!(
-        rendered.contains("Credential: PRIME_API_KEY"),
-        "the credential row renders:\n{rendered}"
-    );
-    assert!(
-        rendered.contains("Endpoint: https://api.primeintellect.ai"),
-        "the endpoint row renders:\n{rendered}"
-    );
-    assert!(
-        rendered.contains("Session file: "),
-        "the session file row renders:\n{rendered}"
-    );
-    // The enable arm: the setting write, then the upload's message on the status row.
-    assert!(
-        rendered.contains("Trace sharing enabled. Trace uploaded (64 bytes)."),
-        "the enable status renders:\n{rendered}"
-    );
-    assert!(
-        rendered.contains("Trace sharing disabled."),
-        "the disable status renders:\n{rendered}"
-    );
-    assert!(
-        rendered.contains(
-            "Usage: /traces [status|on|off|preview|upload|upload-current|upload-all|login]"
-        ),
-        "the usage warning renders:\n{rendered}"
-    );
-    // The preview arm renders the TS block over the scripted engine result.
-    assert!(
-        rendered.contains("Trace Preview"),
-        "the preview block renders:\n{rendered}"
-    );
-    assert!(
-        rendered.contains("Nothing has been uploaded by this command."),
-        "the preview disclaimer renders:\n{rendered}"
-    );
-    assert!(
-        rendered.contains("Uploadable: Yes"),
-        "the preview uploadable row renders:\n{rendered}"
-    );
-    // The one-shot upload arm: the same formatted row, as a status row.
-    assert!(
-        rendered.contains("Trace uploaded (64 bytes)."),
-        "the upload row renders:\n{rendered}"
-    );
-    assert_eq!(
-        *traces_view.set_calls.lock().unwrap(),
-        vec![true, false],
-        "the on/off writes reached the hook in order"
-    );
-}
-
-#[tokio::test]
-async fn tui_traces_upload_all_sweeps_with_live_progress() {
-    let dir = tempfile::TempDir::new().expect("temp dir");
-    let agent_dir = dir.path().join("agent");
-    let session_dir = agent_dir.join("sessions");
-    std::fs::create_dir_all(&session_dir).expect("session dir");
-    let supervisor = spawn_supervisor(dir.path());
-    let script = serde_json::json!({ "engine": "faux", "responses": [
-        { "text": "ok" },
-    ] });
-    let script_path = dir.path().join("script.json");
-    std::fs::write(&script_path, script.to_string()).expect("write script");
-    let session_id = create_session_via_daemon(
-        &supervisor.socket,
-        &script_path,
-        &script,
-        dir.path(),
-        &session_dir,
-    )
-    .await;
-    let traces = Arc::new(ScriptedTraces::new(Some("PRIME_API_KEY".to_string())));
-    let options = command_options(
-        &supervisor.socket,
-        dir.path(),
-        &session_dir,
-        &script_path,
-        &session_id,
-        Some(traces.handle()),
-        None,
-        None,
-    );
-    let plan = pa_tui::interactive::HeadlessPlan {
-        steps: vec![
-            pa_tui::interactive::HeadlessStep::Submit("/traces upload-all".to_string()),
-            pa_tui::interactive::HeadlessStep::Submit("/traces upload-all".to_string()),
-        ],
-        width: 120,
-        height: 36,
-    };
-    let outcome =
-        pa_tui::interactive::run_interactive(options, pa_tui::interactive::UiMode::Headless(plan))
-            .await
-            .expect("interactive run");
-    let rendered = rendered_frames(&outcome);
-    // The live counter (the clear-key hint follows the run loop's binding).
-    assert!(
-        rendered.contains("Uploading traces: 2/2 (Ctrl+C to cancel)"),
-        "the progress row renders:\n{rendered}"
-    );
-    // The settled summary (TS's parts joined with `; `).
-    assert!(
-        rendered.contains("Uploaded 2 of 2 traces; 128 bytes stored."),
-        "the summary row renders:\n{rendered}"
-    );
-    // The one-sweep guard: a second submit while the first runs shows a status
-    // row the later progress rewrites in place.
-    assert_eq!(
-        rendered.matches("Uploading traces: 0/2").count(),
-        1,
-        "exactly one sweep started:\n{rendered}"
-    );
-}
-
-#[tokio::test]
-async fn tui_traces_without_a_credential_runs_the_login_flow() {
-    let dir = tempfile::TempDir::new().expect("temp dir");
-    let agent_dir = dir.path().join("agent");
-    let session_dir = agent_dir.join("sessions");
-    std::fs::create_dir_all(&session_dir).expect("session dir");
-    let supervisor = spawn_supervisor(dir.path());
-    let script = serde_json::json!({ "engine": "faux", "responses": [
-        { "text": "ok" },
-    ] });
-    let script_path = dir.path().join("script.json");
-    std::fs::write(&script_path, script.to_string()).expect("write script");
-    let session_id = create_session_via_daemon(
-        &supervisor.socket,
-        &script_path,
-        &script,
-        dir.path(),
-        &session_dir,
-    )
-    .await;
-    let traces = Arc::new(ScriptedTraces::new(None));
-    traces
-        .logins
-        .lock()
-        .unwrap()
-        .push_back(TraceLoginOutcome::Error(
-            "Failed to login to Prime Agent Traces: no browser and no pasted key.".to_string(),
-        ));
-    let options = command_options(
-        &supervisor.socket,
-        dir.path(),
-        &session_dir,
-        &script_path,
-        &session_id,
-        Some(traces.handle()),
-        None,
-        None,
-    );
-    let plan = pa_tui::interactive::HeadlessPlan {
-        steps: vec![
-            pa_tui::interactive::HeadlessStep::Submit("/traces on".to_string()),
-            // The login flow runs against the inline panel: the settle wait lets
-            // its outcome row land in the captured frames.
-            pa_tui::interactive::HeadlessStep::WaitMs(400),
-        ],
-        width: 120,
-        height: 36,
-    };
-    let outcome =
-        pa_tui::interactive::run_interactive(options, pa_tui::interactive::UiMode::Headless(plan))
-            .await
-            .expect("interactive run");
-    let rendered = rendered_frames(&outcome);
-    assert!(
-        rendered.contains("Failed to login to Prime Agent Traces: no browser and no pasted key."),
-        "the login flow's error row renders:\n{rendered}"
-    );
-    assert!(
-        !rendered.contains("Trace sharing enabled"),
-        "the enable stops after the failed login:\n{rendered}"
-    );
-
-    // A cancelled login stays silent; the upload arms answer their TS rows.
-    let traces = Arc::new(ScriptedTraces::new(None));
-    let traces_view = Arc::clone(&traces);
-    let options = command_options(
-        &supervisor.socket,
-        dir.path(),
-        &session_dir,
-        &script_path,
-        &session_id,
-        Some(traces.handle()),
-        None,
-        None,
-    );
-    let plan = pa_tui::interactive::HeadlessPlan {
-        steps: vec![
-            pa_tui::interactive::HeadlessStep::Submit("/traces on".to_string()),
-            pa_tui::interactive::HeadlessStep::WaitMs(400),
-            pa_tui::interactive::HeadlessStep::Submit("/traces upload-current".to_string()),
-            pa_tui::interactive::HeadlessStep::Submit("/traces upload-all".to_string()),
-        ],
-        width: 120,
-        height: 36,
-    };
-    let outcome =
-        pa_tui::interactive::run_interactive(options, pa_tui::interactive::UiMode::Headless(plan))
-            .await
-            .expect("interactive run");
-    let rendered = rendered_frames(&outcome);
-    assert!(
-        !rendered.contains("Trace sharing enabled"),
-        "the enable stops after the cancelled login:\n{rendered}"
-    );
-    assert!(
-        rendered.contains("Trace sharing needs a Prime API key. Run /traces login."),
-        "the upload error renders:\n{rendered}"
-    );
-    assert!(
-        traces_view.set_calls.lock().unwrap().is_empty(),
-        "no setting write happened without a credential"
-    );
-}
-
-#[tokio::test]
-async fn tui_traces_login_enables_and_uploads() {
-    let dir = tempfile::TempDir::new().expect("temp dir");
-    let agent_dir = dir.path().join("agent");
-    let session_dir = agent_dir.join("sessions");
-    std::fs::create_dir_all(&session_dir).expect("session dir");
-    let supervisor = spawn_supervisor(dir.path());
-    let script = serde_json::json!({ "engine": "faux", "responses": [
-        { "text": "ok" },
-    ] });
-    let script_path = dir.path().join("script.json");
-    std::fs::write(&script_path, script.to_string()).expect("write script");
-    let session_id = create_session_via_daemon(
-        &supervisor.socket,
-        &script_path,
-        &script,
-        dir.path(),
-        &session_dir,
-    )
-    .await;
-    let traces = Arc::new(ScriptedTraces::new(None));
-    // The login succeeds and the credential resolves afterwards (TS re-reads it).
-    traces
-        .logins
-        .lock()
-        .unwrap()
-        .push_back(TraceLoginOutcome::Status(
-            "Saved API key for Prime Agent Traces. Credentials saved to /agent/auth.json."
-                .to_string(),
-        ));
-    traces
-        .credential
-        .lock()
-        .unwrap()
-        .replace("Prime Agent Traces credential".to_string());
-    let traces_view = Arc::clone(&traces);
-    let options = command_options(
-        &supervisor.socket,
-        dir.path(),
-        &session_dir,
-        &script_path,
-        &session_id,
-        Some(traces.handle()),
-        None,
-        None,
-    );
-    let plan = pa_tui::interactive::HeadlessPlan {
-        steps: vec![
-            pa_tui::interactive::HeadlessStep::Submit("/traces on".to_string()),
-            pa_tui::interactive::HeadlessStep::WaitMs(400),
-        ],
-        width: 120,
-        height: 36,
-    };
-    let outcome =
-        pa_tui::interactive::run_interactive(options, pa_tui::interactive::UiMode::Headless(plan))
-            .await
-            .expect("interactive run");
-    let rendered = rendered_frames(&outcome);
-    // TS `showStatus` rewrites back-to-back status rows in place: the login's row
-    // is superseded by the enable row; the enable write proves the flow completed.
-    assert!(
-        rendered.contains("Trace sharing enabled. Trace uploaded (64 bytes)."),
-        "the enable continues after the login:\n{rendered}"
-    );
-    assert_eq!(
-        *traces_view.set_calls.lock().unwrap(),
-        vec![true],
-        "the enable write reached the hook"
     );
 }
 
@@ -1608,11 +1084,9 @@ async fn tui_login_and_logout_run_the_provider_flows() {
         &session_dir,
         &script_path,
         &session_id,
-        None,
         Some(pa_tui::provider_auth::ProviderAuthCommandsHandle(
             Arc::clone(&auth) as Arc<dyn ProviderAuthCommands>,
         )),
-        None,
     );
     let plan = pa_tui::interactive::HeadlessPlan {
         steps: vec![
@@ -1672,11 +1146,9 @@ async fn tui_login_and_logout_run_the_provider_flows() {
         &session_dir,
         &script_path,
         &session_id,
-        None,
         Some(pa_tui::provider_auth::ProviderAuthCommandsHandle(
             Arc::clone(&auth) as Arc<dyn ProviderAuthCommands>,
         )),
-        None,
     );
     let plan = pa_tui::interactive::HeadlessPlan {
         steps: vec![
@@ -1702,161 +1174,6 @@ async fn tui_login_and_logout_run_the_provider_flows() {
 }
 
 // /update
-
-/// `/update` runs OUT-OF-BAND, mid-turn: the confirm renders while the turn
-/// streams (the update replaces only the binary; the daemon keeps running);
-/// the outcome lands as a note row; a second in-flight run is refused.
-#[tokio::test]
-async fn tui_update_runs_out_of_band_during_a_turn() {
-    let dir = tempfile::TempDir::new().expect("temp dir");
-    let agent_dir = dir.path().join("agent");
-    let session_dir = agent_dir.join("sessions");
-    std::fs::create_dir_all(&session_dir).expect("session dir");
-    let supervisor = spawn_supervisor(dir.path());
-    // A slow scripted turn keeps the session busy while the update runs.
-    let script = serde_json::json!({ "engine": "faux", "responses": [
-        { "text": "slow turn", "delayMs": 2500 },
-    ] });
-    let script_path = dir.path().join("script.json");
-    std::fs::write(&script_path, script.to_string()).expect("write script");
-    let session_id = create_session_via_daemon(
-        &supervisor.socket,
-        &script_path,
-        &script,
-        dir.path(),
-        &session_dir,
-    )
-    .await;
-    let update = Arc::new(ScriptedUpdate {
-        calls: Mutex::new(0),
-        outcome: Ok("9.9.9-continuous.0123456789abcdef".to_string()),
-    });
-    let update_view = Arc::clone(&update);
-    let options = command_options(
-        &supervisor.socket,
-        dir.path(),
-        &session_dir,
-        &script_path,
-        &session_id,
-        None,
-        None,
-        Some(UpdateCommandsHandle(
-            Arc::clone(&update) as Arc<dyn UpdateCommands>
-        )),
-    );
-    let plan = pa_tui::interactive::HeadlessPlan {
-        steps: vec![
-            pa_tui::interactive::HeadlessStep::Submit("hi".to_string()),
-            pa_tui::interactive::HeadlessStep::WaitMs(800),
-            pa_tui::interactive::HeadlessStep::Submit("/update".to_string()),
-            pa_tui::interactive::HeadlessStep::WaitMs(400),
-            enter(),
-            pa_tui::interactive::HeadlessStep::WaitRender {
-                needle: "updated to".to_string(),
-                timeout_ms: 10_000,
-            },
-        ],
-        width: 120,
-        height: 36,
-    };
-    let outcome =
-        pa_tui::interactive::run_interactive(options, pa_tui::interactive::UiMode::Headless(plan))
-            .await
-            .expect("interactive run");
-    let rendered = rendered_frames(&outcome);
-    assert!(
-        !rendered.contains("Wait for the current work to finish before updating."),
-        "the out-of-band update has no busy guard:\n{rendered}"
-    );
-    assert!(
-        rendered.contains("your sessions and configuration (~/.prime/agent) are never touched"),
-        "the confirm carries the preserve invariant:\n{rendered}"
-    );
-    assert!(
-        rendered.contains(
-            "updated to 9.9.9-continuous.0123456789abcdef — restart prime-agent to run it"
-        ),
-        "the outcome note renders:\n{rendered}"
-    );
-    assert_eq!(
-        *update_view.calls.lock().unwrap(),
-        1,
-        "the confirmed run spawned exactly one funnel task"
-    );
-}
-
-#[tokio::test]
-async fn tui_update_failure_lands_the_error_row() {
-    let dir = tempfile::TempDir::new().expect("temp dir");
-    let agent_dir = dir.path().join("agent");
-    let session_dir = agent_dir.join("sessions");
-    std::fs::create_dir_all(&session_dir).expect("session dir");
-    let supervisor = spawn_supervisor(dir.path());
-    let script = serde_json::json!({ "engine": "faux", "responses": [
-        { "text": "ok" },
-    ] });
-    let script_path = dir.path().join("script.json");
-    std::fs::write(&script_path, script.to_string()).expect("write script");
-    let session_id = create_session_via_daemon(
-        &supervisor.socket,
-        &script_path,
-        &script,
-        dir.path(),
-        &session_dir,
-    )
-    .await;
-    let update = Arc::new(ScriptedUpdate {
-        calls: Mutex::new(0),
-        outcome: Err("the installer exited with code 3".to_string()),
-    });
-    let update_view = Arc::clone(&update);
-    let options = command_options(
-        &supervisor.socket,
-        dir.path(),
-        &session_dir,
-        &script_path,
-        &session_id,
-        None,
-        None,
-        Some(UpdateCommandsHandle(
-            Arc::clone(&update) as Arc<dyn UpdateCommands>
-        )),
-    );
-    let plan = pa_tui::interactive::HeadlessPlan {
-        steps: vec![
-            pa_tui::interactive::HeadlessStep::Submit("/update".to_string()),
-            pa_tui::interactive::HeadlessStep::WaitMs(300),
-            enter(),
-            pa_tui::interactive::HeadlessStep::WaitRender {
-                needle: "the installer exited with code 3".to_string(),
-                timeout_ms: 10_000,
-            },
-            // The outcome landed: the guard is clear; a second run confirms again.
-            pa_tui::interactive::HeadlessStep::Submit("/update".to_string()),
-            pa_tui::interactive::HeadlessStep::WaitMs(400),
-        ],
-        width: 120,
-        height: 36,
-    };
-    let outcome =
-        pa_tui::interactive::run_interactive(options, pa_tui::interactive::UiMode::Headless(plan))
-            .await
-            .expect("interactive run");
-    let rendered = rendered_frames(&outcome);
-    assert!(
-        rendered.contains("the installer exited with code 3"),
-        "the failure lands as the error row:\n{rendered}"
-    );
-    assert!(
-        !rendered.contains("An update is already running"),
-        "the guard clears when the outcome lands:\n{rendered}"
-    );
-    assert!(
-        rendered.contains("Update installs the latest Prime Agent build"),
-        "the second run re-opens the confirm:\n{rendered}"
-    );
-    assert_eq!(*update_view.calls.lock().unwrap(), 1, "one funnel run");
-}
 
 #[tokio::test]
 async fn tui_logout_with_no_stored_credentials_reports_the_ts_status() {
@@ -1884,9 +1201,7 @@ async fn tui_logout_with_no_stored_credentials_reports_the_ts_status() {
         &session_dir,
         &script_path,
         &session_id,
-        None,
         Some(ScriptedProviderAuth::new().handle()),
-        None,
     );
     let plan = pa_tui::interactive::HeadlessPlan {
         steps: vec![pa_tui::interactive::HeadlessStep::Submit(

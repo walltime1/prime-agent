@@ -307,13 +307,6 @@ impl SessionUi {
                 view.close_overlay_if(|overlay| matches!(overlay, Overlay::AuthPanel(_)));
                 self.note(&note, view);
             }
-            AuthPanelRequest::TracesSettled { outcome, gen } => {
-                // A superseded run's late settle cannot clear a newer login: the generation guard.
-                if gen == self.traces_login_gen {
-                    view.close_overlay_if(|overlay| matches!(overlay, Overlay::AuthPanel(_)));
-                    self.finish_traces_login(outcome, view).await;
-                }
-            }
         }
         self.dirty = true;
     }

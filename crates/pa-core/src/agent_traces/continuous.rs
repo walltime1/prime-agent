@@ -412,6 +412,22 @@ impl Service {
     }
 }
 
+/// Live controllers registered for `agent_dir`, so tests can observe installs without
+/// racing other tests that share the process-wide service.
+#[cfg(test)]
+pub(crate) fn installed_controller_count(agent_dir: &Path) -> usize {
+    service()
+        .controllers
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|registration| {
+            registration.agent_dir.as_path() == agent_dir
+                && registration.controller.strong_count() > 0
+        })
+        .count()
+}
+
 fn service() -> &'static Service {
     static SERVICE: OnceLock<Service> = OnceLock::new();
     SERVICE.get_or_init(|| {

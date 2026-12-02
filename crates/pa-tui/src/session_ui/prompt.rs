@@ -111,9 +111,12 @@ impl SessionUi {
         if !self.model_supports_images(view) {
             // The attachment is never silently omitted: the routed note or the refusal
             // names the fix; host-blocked images surface the block.
-            let settings = self.client_settings.as_ref();
-            let blocked = settings.is_some_and(|settings| settings.block_images());
-            let routed = settings.is_some_and(|settings| settings.image_model().is_some());
+            let snapshot = self
+                .client_settings
+                .as_ref()
+                .map(|settings| settings.snapshot());
+            let blocked = snapshot.as_ref().is_some_and(|s| s.block_images);
+            let routed = snapshot.as_ref().is_some_and(|s| s.image_model.is_some());
             if blocked {
                 self.note("Images are blocked (settings: block images).", view);
             } else if routed {
@@ -808,7 +811,7 @@ impl SessionUi {
         }
     }
 
-    /// Whether user work is in flight for the busy guards (`/update`, `/nightly`, `/reload`): a
+    /// Whether user work is in flight for the busy guards (`/reload`): a
     /// live turn OR a prompt round trip still traveling — a package update landing in the pre-ack
     /// window would interrupt work the user just submitted.
     pub(super) fn work_in_flight(&self) -> bool {

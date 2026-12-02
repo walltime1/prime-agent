@@ -13,9 +13,8 @@
 
 mod support;
 
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
-use anyhow::Result;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use pa_tui::interactive::{HeadlessPlan, HeadlessStep, InteractiveOptions};
 use serde_json::json;
@@ -90,189 +89,8 @@ impl MockSupervisor {
 }
 
 /// The recording settings seam: every setter appends `name=value` to the log the arrow-cycling test
-/// reads.
-struct RecordingSettings {
-    writes: Mutex<Vec<String>>,
-}
-
-impl Default for RecordingSettings {
-    fn default() -> Self {
-        Self {
-            writes: Mutex::new(Vec::new()),
-        }
-    }
-}
-
-impl RecordingSettings {
-    #[expect(
-        clippy::unnecessary_wraps,
-        reason = "returns the ClientSettings setters' Result so each setter can tail-call it"
-    )]
-    fn record(&self, entry: &str) -> Result<()> {
-        self.writes
-            .lock()
-            .expect("writes lock")
-            .push(entry.to_string());
-        Ok(())
-    }
-
-    fn log(&self) -> Vec<String> {
-        self.writes.lock().expect("writes lock").clone()
-    }
-}
-
-impl pa_tui::client_settings::ClientSettings for RecordingSettings {
-    fn compaction_threshold_percent(&self) -> f64 {
-        95.0
-    }
-    fn set_compaction_threshold_percent(&self, percent: f64) -> Result<()> {
-        self.record(&format!("threshold={percent}"))
-    }
-
-    fn theme(&self) -> Option<String> {
-        None
-    }
-    fn set_theme(&self, theme: &str) -> Result<()> {
-        self.record(&format!("theme={theme}"))
-    }
-    fn show_images(&self) -> bool {
-        true
-    }
-    fn set_show_images(&self, _enabled: bool) -> Result<()> {
-        Ok(())
-    }
-    fn clear_on_shrink(&self) -> bool {
-        false
-    }
-    fn set_clear_on_shrink(&self, _enabled: bool) -> Result<()> {
-        Ok(())
-    }
-    fn show_terminal_progress(&self) -> bool {
-        false
-    }
-    fn set_show_terminal_progress(&self, _enabled: bool) -> Result<()> {
-        Ok(())
-    }
-    fn image_auto_resize(&self) -> bool {
-        true
-    }
-    fn set_image_auto_resize(&self, _enabled: bool) -> Result<()> {
-        Ok(())
-    }
-    fn block_images(&self) -> bool {
-        false
-    }
-    fn set_block_images(&self, _blocked: bool) -> Result<()> {
-        Ok(())
-    }
-    fn image_model(&self) -> Option<String> {
-        None
-    }
-    fn enable_skill_commands(&self) -> bool {
-        true
-    }
-    fn set_enable_skill_commands(&self, _enabled: bool) -> Result<()> {
-        Ok(())
-    }
-    fn enable_builtin_skills(&self) -> bool {
-        true
-    }
-    fn set_enable_builtin_skills(&self, _enabled: bool) -> Result<()> {
-        Ok(())
-    }
-    fn show_hardware_cursor(&self) -> bool {
-        false
-    }
-    fn set_show_hardware_cursor(&self, _enabled: bool) -> Result<()> {
-        Ok(())
-    }
-    fn editor_padding_x(&self) -> u64 {
-        0
-    }
-    fn set_editor_padding_x(&self, _padding: u64) -> Result<()> {
-        Ok(())
-    }
-    fn autocomplete_max_visible(&self) -> u64 {
-        5
-    }
-    fn set_autocomplete_max_visible(&self, _max_visible: u64) -> Result<()> {
-        Ok(())
-    }
-    fn quiet_startup(&self) -> bool {
-        false
-    }
-    fn set_quiet_startup(&self, quiet: bool) -> Result<()> {
-        self.record(&format!("quiet-startup={quiet}"))
-    }
-    fn idle_eviction_minutes(&self) -> String {
-        "90".to_string()
-    }
-    fn set_idle_eviction_minutes(&self, value: &str) -> Result<()> {
-        self.record(&format!("idle-eviction-minutes={value}"))
-    }
-    fn set_web_search_provider(&self, provider: &str) -> Result<()> {
-        self.record(&format!("web-search-provider={provider}"))
-    }
-    fn mermaid_rendering_mode(&self) -> String {
-        "streaming".to_string()
-    }
-    fn set_mermaid_rendering_mode(&self, _mode: &str) -> Result<()> {
-        Ok(())
-    }
-    fn tree_filter_mode(&self) -> String {
-        "user-only".to_string()
-    }
-    fn set_tree_filter_mode(&self, _mode: &str) -> Result<()> {
-        Ok(())
-    }
-    fn default_service_tier(&self) -> String {
-        "default".to_string()
-    }
-    fn set_default_service_tier(&self, _tier: &str) -> Result<()> {
-        Ok(())
-    }
-    fn chat_detail(&self) -> String {
-        "details".to_string()
-    }
-    fn set_chat_detail(&self, _detail: &str) -> Result<()> {
-        Ok(())
-    }
-    fn factory_enabled(&self) -> bool {
-        false
-    }
-    fn set_factory_enabled(&self, _enabled: bool) -> Result<()> {
-        Ok(())
-    }
-    fn warnings_anthropic_extra_usage(&self) -> bool {
-        true
-    }
-    fn set_warnings_anthropic_extra_usage(&self, _enabled: bool) -> Result<()> {
-        Ok(())
-    }
-    fn update_channel(&self) -> Option<String> {
-        None
-    }
-    fn set_update_channel(&self, _channel: &str) -> Result<()> {
-        Ok(())
-    }
-    fn telemetry_status(&self) -> String {
-        String::new()
-    }
-    fn set_telemetry_enabled(&self, _enabled: bool) -> Result<String> {
-        Ok(String::new())
-    }
-    fn effective_update_channel(&self, version: &str) -> String {
-        if version.contains("-beta") {
-            "nightly".to_string()
-        } else {
-            "stable".to_string()
-        }
-    }
-}
-
-/// Run a plan against the mock daemon, with the recording settings seam.
-fn run_plan(steps: Vec<HeadlessStep>) -> (Vec<String>, Arc<RecordingSettings>) {
-    let settings = Arc::new(RecordingSettings::default());
+fn run_plan(steps: Vec<HeadlessStep>) -> (Vec<String>, Arc<support::FakeClientSettings>) {
+    let settings = Arc::new(support::FakeClientSettings::default());
     let outcome = run_headless(
         HeadlessPlan {
             steps,
@@ -425,14 +243,14 @@ fn the_arrows_cycle_values_and_the_writes_persist() {
         .expect("the quiet-startup row renders");
     assert!(row.contains("true"), "the cycled value shows: {row}");
     assert_eq!(
-        settings.log(),
+        settings.updates(),
         vec![
-            "quiet-startup=true",
-            "quiet-startup=false",
-            "quiet-startup=true",
-            "idle-eviction-minutes=180",
-            "idle-eviction-minutes=90",
-            "web-search-provider=eco",
+            pa_tui::client_settings::ClientSettingUpdate::QuietStartup(true),
+            pa_tui::client_settings::ClientSettingUpdate::QuietStartup(false),
+            pa_tui::client_settings::ClientSettingUpdate::QuietStartup(true),
+            pa_tui::client_settings::ClientSettingUpdate::IdleEvictionMinutes("180".to_string()),
+            pa_tui::client_settings::ClientSettingUpdate::IdleEvictionMinutes("90".to_string()),
+            pa_tui::client_settings::ClientSettingUpdate::WebSearchProvider("eco".to_string()),
         ],
         "every arrow cycle persisted through the settings seam"
     );
@@ -591,7 +409,10 @@ fn threshold_percentage_cycles_through_the_persistence_seam() {
         timeout_ms: 5000,
     });
     let (frames, settings) = run_plan(steps);
-    assert_eq!(settings.log(), vec!["threshold=100"]);
+    assert_eq!(
+        settings.updates(),
+        vec![pa_tui::client_settings::ClientSettingUpdate::CompactionThresholdPercent(100.0)]
+    );
     let rows = frame_with(&frames, "› Auto-compact threshold (%)");
     assert!(rows
         .iter()

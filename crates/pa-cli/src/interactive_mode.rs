@@ -329,7 +329,7 @@ async fn run_agents_view_flow(
             show_hardware_cursor: base
                 .client_settings
                 .as_ref()
-                .is_some_and(|settings| settings.show_hardware_cursor()),
+                .is_some_and(|settings| settings.snapshot().show_hardware_cursor),
             incident_notice_state: incident_notice_state.take(),
             // The base a saved reply's resume derives from.
             create_config: base.create_config(),
@@ -533,14 +533,6 @@ fn build_tui_options(
                 config.cwd.clone(),
                 config.agent_dir.clone(),
             )),
-        )),
-        traces: Some(pa_tui::traces::TracesCommandsHandle(std::sync::Arc::new(
-            crate::client_traces::ClientTraces::new(config.cwd.clone(), config.agent_dir.clone()),
-        ))),
-        // `/update`: the same body `prime-agent update` runs, output
-        // captured — the TUI stays mounted.
-        update_commands: Some(pa_tui::update_command::UpdateCommandsHandle(
-            std::sync::Arc::new(crate::client_update::ClientUpdate),
         )),
         provider_auth: Some(provider_auth),
         telemetry: Some(std::sync::Arc::new(CliInteractionTelemetry::new(

@@ -136,9 +136,7 @@ pub fn options(socket: PathBuf) -> InteractiveOptions {
         onboarding: None,
         telemetry_disabled: None,
         client_auth: None,
-        traces: None,
         provider_auth: None,
-        update_commands: None,
         telemetry: None,
         keybindings: pa_tui::keybindings::KeybindingsManager::new(),
         session_rlm_depth: None,
@@ -373,4 +371,131 @@ where
         .expect("interactive run");
     handle.join().expect("mock supervisor finished");
     outcome
+}
+
+/// Shared in-memory `ClientSettings` test adapter for headless tests.
+#[allow(
+    dead_code,
+    reason = "Not every headless test binary calls every helper."
+)]
+pub struct FakeClientSettings {
+    snapshot: std::sync::Mutex<pa_tui::client_settings::ClientSettingsSnapshot>,
+    updates: std::sync::Mutex<Vec<pa_tui::client_settings::ClientSettingUpdate>>,
+    error: Option<String>,
+}
+
+#[allow(
+    dead_code,
+    reason = "Not every headless test binary calls every helper."
+)]
+impl FakeClientSettings {
+    pub fn new(snapshot: pa_tui::client_settings::ClientSettingsSnapshot) -> Self {
+        Self {
+            snapshot: std::sync::Mutex::new(snapshot),
+            updates: std::sync::Mutex::new(Vec::new()),
+            error: None,
+        }
+    }
+
+    pub fn failing(
+        snapshot: pa_tui::client_settings::ClientSettingsSnapshot,
+        error: impl Into<String>,
+    ) -> Self {
+        Self {
+            snapshot: std::sync::Mutex::new(snapshot),
+            updates: std::sync::Mutex::new(Vec::new()),
+            error: Some(error.into()),
+        }
+    }
+
+    pub fn updates(&self) -> Vec<pa_tui::client_settings::ClientSettingUpdate> {
+        self.updates.lock().expect("lock").clone()
+    }
+}
+
+impl Default for FakeClientSettings {
+    fn default() -> Self {
+        Self::new(pa_tui::client_settings::ClientSettingsSnapshot::default())
+    }
+}
+
+impl pa_tui::client_settings::ClientSettings for FakeClientSettings {
+    fn snapshot(&self) -> pa_tui::client_settings::ClientSettingsSnapshot {
+        self.snapshot.lock().expect("lock").clone()
+    }
+
+    fn apply(&self, update: pa_tui::client_settings::ClientSettingUpdate) -> anyhow::Result<()> {
+        if let Some(error) = &self.error {
+            anyhow::bail!("{error}");
+        }
+        self.updates.lock().expect("lock").push(update.clone());
+        let mut s = self.snapshot.lock().expect("lock");
+        match update {
+            pa_tui::client_settings::ClientSettingUpdate::HarnessRefinements(v) => {
+                s.harness_refinements = v;
+            }
+            pa_tui::client_settings::ClientSettingUpdate::WebSearchProvider(v) => {
+                s.web_search_provider = v;
+            }
+            pa_tui::client_settings::ClientSettingUpdate::CompactionThresholdPercent(v) => {
+                s.compaction_threshold_percent = v;
+            }
+            pa_tui::client_settings::ClientSettingUpdate::Theme(v) => s.theme = Some(v),
+            pa_tui::client_settings::ClientSettingUpdate::ShowImages(v) => s.show_images = v,
+            pa_tui::client_settings::ClientSettingUpdate::ClearOnShrink(v) => s.clear_on_shrink = v,
+            pa_tui::client_settings::ClientSettingUpdate::ShowTerminalProgress(v) => {
+                s.show_terminal_progress = v;
+            }
+            pa_tui::client_settings::ClientSettingUpdate::ImageAutoResize(v) => {
+                s.image_auto_resize = v;
+            }
+            pa_tui::client_settings::ClientSettingUpdate::BlockImages(v) => s.block_images = v,
+            pa_tui::client_settings::ClientSettingUpdate::EnableSkillCommands(v) => {
+                s.enable_skill_commands = v;
+            }
+            pa_tui::client_settings::ClientSettingUpdate::EnableBuiltinSkills(v) => {
+                s.enable_builtin_skills = v;
+            }
+            pa_tui::client_settings::ClientSettingUpdate::ShowHardwareCursor(v) => {
+                s.show_hardware_cursor = v;
+            }
+            pa_tui::client_settings::ClientSettingUpdate::EmojiShortcodes(v) => {
+                s.emoji_shortcodes = v;
+            }
+            pa_tui::client_settings::ClientSettingUpdate::EditorPaddingX(v) => {
+                s.editor_padding_x = v;
+            }
+            pa_tui::client_settings::ClientSettingUpdate::AutocompleteMaxVisible(v) => {
+                s.autocomplete_max_visible = v;
+            }
+            pa_tui::client_settings::ClientSettingUpdate::QuietStartup(v) => s.quiet_startup = v,
+            pa_tui::client_settings::ClientSettingUpdate::IdleEvictionMinutes(v) => {
+                s.idle_eviction_minutes = v;
+            }
+            pa_tui::client_settings::ClientSettingUpdate::MermaidRenderingMode(v) => {
+                s.mermaid_rendering_mode = v;
+            }
+            pa_tui::client_settings::ClientSettingUpdate::TreeFilterMode(v) => {
+                s.tree_filter_mode = v;
+            }
+            pa_tui::client_settings::ClientSettingUpdate::DefaultServiceTier(v) => {
+                s.default_service_tier = v;
+            }
+            pa_tui::client_settings::ClientSettingUpdate::FactoryEnabled(v) => {
+                s.factory_enabled = v;
+            }
+            pa_tui::client_settings::ClientSettingUpdate::ChatDetail(v) => s.chat_detail = v,
+            pa_tui::client_settings::ClientSettingUpdate::WarningsAnthropicExtraUsage(v) => {
+                s.warnings_anthropic_extra_usage = v;
+            }
+            pa_tui::client_settings::ClientSettingUpdate::MarkTelemetryNoticeShown => {
+                s.telemetry_notice_due = false;
+            }
+            pa_tui::client_settings::ClientSettingUpdate::SandboxMode(v) => s.sandbox_mode = v,
+            pa_tui::client_settings::ClientSettingUpdate::SandboxNetwork(v) => {
+                s.sandbox_network = v;
+            }
+        }
+        Ok(())
+    }
 }

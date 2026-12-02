@@ -17,7 +17,6 @@ mod support;
 use std::os::unix::net::UnixListener;
 use std::sync::{Arc, Mutex};
 
-use anyhow::Result;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use pa_tui::interactive::{
     run_interactive, HeadlessPlan, HeadlessStep, InteractiveOptions, UiMode,
@@ -186,158 +185,6 @@ fn attach_data(id: &str, session: &MockSession) -> Value {
 /// default except `warnings.anthropicExtraUsage`, which the store models
 /// (the toggle test flips it).
 #[derive(Default)]
-struct StubSettings {
-    anthropic_extra_usage: bool,
-}
-
-impl pa_tui::client_settings::ClientSettings for StubSettings {
-    fn compaction_threshold_percent(&self) -> f64 {
-        95.0
-    }
-    fn set_compaction_threshold_percent(&self, _percent: f64) -> Result<()> {
-        Ok(())
-    }
-
-    fn theme(&self) -> Option<String> {
-        None
-    }
-    fn image_model(&self) -> Option<String> {
-        None
-    }
-    fn default_service_tier(&self) -> String {
-        "default".to_string()
-    }
-    fn set_default_service_tier(&self, _tier: &str) -> Result<()> {
-        Ok(())
-    }
-    fn set_theme(&self, _theme: &str) -> Result<()> {
-        Ok(())
-    }
-    fn show_images(&self) -> bool {
-        true
-    }
-    fn set_show_images(&self, _enabled: bool) -> Result<()> {
-        Ok(())
-    }
-    fn clear_on_shrink(&self) -> bool {
-        false
-    }
-    fn set_clear_on_shrink(&self, _enabled: bool) -> Result<()> {
-        Ok(())
-    }
-    fn show_terminal_progress(&self) -> bool {
-        false
-    }
-    fn set_show_terminal_progress(&self, _enabled: bool) -> Result<()> {
-        Ok(())
-    }
-    fn image_auto_resize(&self) -> bool {
-        true
-    }
-    fn set_image_auto_resize(&self, _enabled: bool) -> Result<()> {
-        Ok(())
-    }
-    fn block_images(&self) -> bool {
-        false
-    }
-    fn set_block_images(&self, _blocked: bool) -> Result<()> {
-        Ok(())
-    }
-    fn enable_skill_commands(&self) -> bool {
-        true
-    }
-    fn set_enable_skill_commands(&self, _enabled: bool) -> Result<()> {
-        Ok(())
-    }
-    fn enable_builtin_skills(&self) -> bool {
-        true
-    }
-    fn set_enable_builtin_skills(&self, _enabled: bool) -> Result<()> {
-        Ok(())
-    }
-    fn show_hardware_cursor(&self) -> bool {
-        false
-    }
-    fn set_show_hardware_cursor(&self, _enabled: bool) -> Result<()> {
-        Ok(())
-    }
-    fn editor_padding_x(&self) -> u64 {
-        0
-    }
-    fn set_editor_padding_x(&self, _padding: u64) -> Result<()> {
-        Ok(())
-    }
-    fn autocomplete_max_visible(&self) -> u64 {
-        5
-    }
-    fn set_autocomplete_max_visible(&self, _max: u64) -> Result<()> {
-        Ok(())
-    }
-    fn quiet_startup(&self) -> bool {
-        false
-    }
-    fn set_quiet_startup(&self, _quiet: bool) -> Result<()> {
-        Ok(())
-    }
-    fn idle_eviction_minutes(&self) -> String {
-        "90".to_string()
-    }
-    fn set_idle_eviction_minutes(&self, _value: &str) -> Result<()> {
-        Ok(())
-    }
-    fn mermaid_rendering_mode(&self) -> String {
-        "streaming".to_string()
-    }
-    fn set_mermaid_rendering_mode(&self, _mode: &str) -> Result<()> {
-        Ok(())
-    }
-    fn tree_filter_mode(&self) -> String {
-        "user-only".to_string()
-    }
-    fn set_tree_filter_mode(&self, _mode: &str) -> Result<()> {
-        Ok(())
-    }
-    fn chat_detail(&self) -> String {
-        "overview".to_string()
-    }
-    fn set_chat_detail(&self, _detail: &str) -> Result<()> {
-        Ok(())
-    }
-    fn factory_enabled(&self) -> bool {
-        false
-    }
-    fn set_factory_enabled(&self, _enabled: bool) -> Result<()> {
-        Ok(())
-    }
-    fn warnings_anthropic_extra_usage(&self) -> bool {
-        self.anthropic_extra_usage
-    }
-    fn set_warnings_anthropic_extra_usage(&self, _enabled: bool) -> Result<()> {
-        Ok(())
-    }
-    fn update_channel(&self) -> Option<String> {
-        None
-    }
-    fn set_update_channel(&self, _channel: &str) -> Result<()> {
-        Ok(())
-    }
-    fn telemetry_status(&self) -> String {
-        String::new()
-    }
-    fn set_telemetry_enabled(&self, _enabled: bool) -> Result<String> {
-        Ok(String::new())
-    }
-    fn effective_update_channel(&self, version: &str) -> String {
-        if version.contains("-beta") {
-            "nightly".to_string()
-        } else {
-            "stable".to_string()
-        }
-    }
-}
-
-/// The fake auth surface: one Anthropic subscription row (the panel
-/// login), and a subscription warning the detection arm resolves.
 struct SubscriptionAuth;
 
 impl pa_tui::provider_auth::ProviderAuthCommands for SubscriptionAuth {
@@ -392,7 +239,7 @@ impl pa_tui::provider_auth::ProviderAuthCommands for SubscriptionAuth {
 /// One headless run against the scripted daemon: the rendered frames plus
 /// every command the client sent.
 fn run_plan(
-    settings: Arc<StubSettings>,
+    settings: Arc<support::FakeClientSettings>,
     session: MockSession,
     steps: Vec<HeadlessStep>,
 ) -> (Vec<String>, Vec<String>) {
@@ -441,10 +288,13 @@ fn enter() -> HeadlessStep {
     HeadlessStep::Key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE))
 }
 
-fn warning_settings() -> Arc<StubSettings> {
-    Arc::new(StubSettings {
-        anthropic_extra_usage: true,
-    })
+fn warning_settings() -> Arc<support::FakeClientSettings> {
+    Arc::new(support::FakeClientSettings::new(
+        pa_tui::client_settings::ClientSettingsSnapshot {
+            warnings_anthropic_extra_usage: true,
+            ..Default::default()
+        },
+    ))
 }
 
 /// The genuinely-new session (the daemon reports the gate closed): the
@@ -506,9 +356,12 @@ fn a_marked_session_reattach_never_rewarns() {
 /// and never marks (the daemon-side gate is never asked).
 #[test]
 fn the_settings_toggle_off_never_warns() {
-    let settings = Arc::new(StubSettings {
-        anthropic_extra_usage: false,
-    });
+    let settings = Arc::new(support::FakeClientSettings::new(
+        pa_tui::client_settings::ClientSettingsSnapshot {
+            warnings_anthropic_extra_usage: false,
+            ..Default::default()
+        },
+    ));
     let (frames, commands) = run_plan(
         settings,
         MockSession::new("s1", Some(false)),

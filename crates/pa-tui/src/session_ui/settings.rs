@@ -3,8 +3,8 @@
 //! fullscreen toggle is retired (the operator's 2026-09-28 ruling removed
 //! the setting and the command).
 use super::{
-    key_event_to_id, AgentView, DaemonCommand, Duration, KeyEvent, Map, Overlay, PathBuf, Result,
-    SessionUi, StatusKind, Value, UI_REQUEST_TIMEOUT_MS,
+    key_event_to_id, AgentView, DaemonCommand, Duration, KeyEvent, Map, Overlay, Result, SessionUi,
+    StatusKind, Value, UI_REQUEST_TIMEOUT_MS,
 };
 
 /// The `/reload` task's report: the daemon reloaded the session's live
@@ -20,25 +20,9 @@ pub(crate) enum PendingConfirm {
     /// The import's stored session cwd is gone: `Yes` retries with the
     /// fallback cwd.
     ImportCwdFallback { path: String, fallback_cwd: String },
-    /// `/update`: `Yes` spawns the out-of-band installer run (the confirm
-    /// guards the binary replacement, not the session).
-    Update,
 }
 
 impl SessionUi {
-    /// The shipped CHANGELOG.md path: the package directory (`PI_PACKAGE_DIR`
-    /// wins, else the running executable's directory) plus `CHANGELOG.md`.
-    pub(super) fn changelog_path() -> std::path::PathBuf {
-        let package_dir = match std::env::var("PI_PACKAGE_DIR") {
-            Ok(dir) if !dir.is_empty() => PathBuf::from(dir),
-            _ => std::env::current_exe()
-                .ok()
-                .and_then(|exe| exe.parent().map(std::path::Path::to_path_buf))
-                .unwrap_or_else(|| PathBuf::from(".")),
-        };
-        package_dir.join("CHANGELOG.md")
-    }
-
     // Session import (/import)
 
     /// Parse the path, park the confirm, and let the panel answer it.
@@ -87,7 +71,6 @@ impl SessionUi {
                             PendingConfirm::ImportCwdFallback { path, fallback_cwd } => {
                                 self.run_import(&path, Some(&fallback_cwd), view).await?;
                             }
-                            PendingConfirm::Update => self.spawn_update(view),
                         }
                     }
                 }
@@ -220,64 +203,41 @@ impl SessionUi {
                 .unwrap_or_default(),
             ..Default::default()
         };
-        // A missing settings seam keeps the TS defaults.
-        if let Some(settings) = &settings {
-            values.compaction_threshold_percent = settings.compaction_threshold_percent();
-            values.show_images = settings.show_images();
-            values.auto_resize_images = settings.image_auto_resize();
-            values.block_images = settings.block_images();
-            values.skill_commands = settings.enable_skill_commands();
-            values.builtin_skills = settings.enable_builtin_skills();
-            values.harness_refinements = settings.harness_refinements();
-            values.web_search_provider = settings.web_search_provider();
-            values.hardware_cursor = settings.show_hardware_cursor();
-            values.emoji_shortcodes = settings.emoji_shortcodes();
-            values.editor_padding = settings.editor_padding_x();
-            values.autocomplete_max_visible = settings.autocomplete_max_visible();
-            values.clear_on_shrink = settings.clear_on_shrink();
-            values.terminal_progress = settings.show_terminal_progress();
-            values.idle_eviction_minutes = settings.idle_eviction_minutes();
-            values.mermaid = settings.mermaid_rendering_mode();
-            values.quiet_startup = settings.quiet_startup();
-            values.tree_filter_mode = settings.tree_filter_mode();
-            values.warnings_anthropic_extra_usage = settings.warnings_anthropic_extra_usage();
-            values.theme = settings.theme().unwrap_or_else(|| "prime".to_string());
-            // The tier row preselects the saved default instead of the struct default.
-            values.default_service_tier = settings.default_service_tier();
-            values.sandbox_mode = state
-                .get("sandboxMode")
-                .and_then(Value::as_str)
-                .map_or_else(|| settings.sandbox_mode(), str::to_string);
-            values.sandbox_network = state
-                .get("sandboxNetwork")
-                .and_then(Value::as_str)
-                .map_or_else(|| settings.sandbox_network(), str::to_string);
-        } else {
-            values.show_images = true;
-            values.auto_resize_images = true;
-            values.skill_commands = true;
-            values.builtin_skills = true;
-            values.harness_refinements = true;
-            values.emoji_shortcodes = true;
-            values.web_search_provider = "serper".to_string();
-            values.idle_eviction_minutes = "90".to_string();
-            values.mermaid = "streaming".to_string();
-            values.tree_filter_mode = "user-only".to_string();
-            values.warnings_anthropic_extra_usage = true;
-            values.theme = "prime".to_string();
-            // No settings seam: the tier row reads "default", never a blank value.
-            values.default_service_tier = "default".to_string();
-            values.sandbox_mode = state
-                .get("sandboxMode")
-                .and_then(Value::as_str)
-                .unwrap_or("workspace-write")
-                .to_string();
-            values.sandbox_network = state
-                .get("sandboxNetwork")
-                .and_then(Value::as_str)
-                .unwrap_or("none")
-                .to_string();
-        }
+        // One snapshot read (or canonical defaults when no settings seam is wired).
+        let snapshot = settings
+            .as_ref()
+            .map(|settings| settings.snapshot())
+            .unwrap_or_default();
+        values.compaction_threshold_percent = snapshot.compaction_threshold_percent;
+        values.show_images = snapshot.show_images;
+        values.auto_resize_images = snapshot.image_auto_resize;
+        values.block_images = snapshot.block_images;
+        values.skill_commands = snapshot.enable_skill_commands;
+        values.builtin_skills = snapshot.enable_builtin_skills;
+        values.harness_refinements = snapshot.harness_refinements;
+        values.web_search_provider = snapshot.web_search_provider;
+        values.hardware_cursor = snapshot.show_hardware_cursor;
+        values.emoji_shortcodes = snapshot.emoji_shortcodes;
+        values.editor_padding = snapshot.editor_padding_x;
+        values.autocomplete_max_visible = snapshot.autocomplete_max_visible;
+        values.clear_on_shrink = snapshot.clear_on_shrink;
+        values.terminal_progress = snapshot.show_terminal_progress;
+        values.idle_eviction_minutes = snapshot.idle_eviction_minutes;
+        values.mermaid = snapshot.mermaid_rendering_mode;
+        values.quiet_startup = snapshot.quiet_startup;
+        values.tree_filter_mode = snapshot.tree_filter_mode;
+        values.warnings_anthropic_extra_usage = snapshot.warnings_anthropic_extra_usage;
+        values.theme = snapshot.theme.unwrap_or_else(|| "prime".to_string());
+        // The tier row preselects the saved default instead of the struct default.
+        values.default_service_tier = snapshot.default_service_tier;
+        values.sandbox_mode = state
+            .get("sandboxMode")
+            .and_then(Value::as_str)
+            .map_or(snapshot.sandbox_mode, str::to_string);
+        values.sandbox_network = state
+            .get("sandboxNetwork")
+            .and_then(Value::as_str)
+            .map_or(snapshot.sandbox_network, str::to_string);
         // This surface ships the builtin themes.
         values.available_themes = pa_types::themes::BUILTIN_THEME_NAMES
             .iter()
@@ -338,7 +298,11 @@ impl SessionUi {
                     let result = value
                         .parse::<f64>()
                         .map_err(anyhow::Error::from)
-                        .and_then(|percent| settings.set_compaction_threshold_percent(percent));
+                        .and_then(|percent| {
+                            settings.apply(
+                                crate::client_settings::ClientSettingUpdate::CompactionThresholdPercent(percent),
+                            )
+                        });
                     if let Err(error) = result {
                         self.error_row(&format!("{error:#}"), view);
                     }
@@ -358,7 +322,9 @@ impl SessionUi {
             }
             "show-images" => {
                 if let Some(settings) = &self.client_settings {
-                    if let Err(error) = settings.set_show_images(value == "true") {
+                    if let Err(error) = settings.apply(
+                        crate::client_settings::ClientSettingUpdate::ShowImages(value == "true"),
+                    ) {
                         self.error_row(&format!("{error:#}"), view);
                         return;
                     }
@@ -368,21 +334,21 @@ impl SessionUi {
             }
             "auto-resize-images" => {
                 self.persist_bool_setting(
-                    |settings, enabled| settings.set_image_auto_resize(enabled),
+                    crate::client_settings::ClientSettingUpdate::ImageAutoResize,
                     value,
                     view,
                 );
             }
             "block-images" => {
                 self.persist_bool_setting(
-                    |settings, blocked| settings.set_block_images(blocked),
+                    crate::client_settings::ClientSettingUpdate::BlockImages,
                     value,
                     view,
                 );
             }
             "skill-commands" => {
                 self.persist_bool_setting(
-                    |settings, enabled| settings.set_enable_skill_commands(enabled),
+                    crate::client_settings::ClientSettingUpdate::EnableSkillCommands,
                     value,
                     view,
                 );
@@ -391,7 +357,7 @@ impl SessionUi {
                 let enabled = self
                     .client_settings
                     .as_ref()
-                    .is_some_and(|settings| settings.enable_skill_commands());
+                    .is_some_and(|settings| settings.snapshot().enable_skill_commands);
                 let skills = if enabled {
                     self.skill_commands_cache.clone()
                 } else {
@@ -402,21 +368,25 @@ impl SessionUi {
             }
             "harness-refinements" => {
                 self.persist_bool_setting(
-                    |settings, enabled| settings.set_harness_refinements(enabled),
+                    crate::client_settings::ClientSettingUpdate::HarnessRefinements,
                     value,
                     view,
                 );
             }
             "web-search-provider" => {
                 if let Some(settings) = &self.client_settings {
-                    if let Err(error) = settings.set_web_search_provider(value) {
+                    if let Err(error) = settings.apply(
+                        crate::client_settings::ClientSettingUpdate::WebSearchProvider(
+                            value.to_string(),
+                        ),
+                    ) {
                         self.error_row(&format!("{error:#}"), view);
                     }
                 }
             }
             "builtin-skills" => {
                 self.persist_bool_setting(
-                    |settings, enabled| settings.set_enable_builtin_skills(enabled),
+                    crate::client_settings::ClientSettingUpdate::EnableBuiltinSkills,
                     value,
                     view,
                 );
@@ -427,7 +397,11 @@ impl SessionUi {
                 // A failed persist changes nothing: the live flag flips only when the
                 // setting actually persisted.
                 if let Some(settings) = &self.client_settings {
-                    if let Err(error) = settings.set_show_hardware_cursor(value == "true") {
+                    if let Err(error) = settings.apply(
+                        crate::client_settings::ClientSettingUpdate::ShowHardwareCursor(
+                            value == "true",
+                        ),
+                    ) {
                         self.error_row(&format!("{error:#}"), view);
                         return;
                     }
@@ -438,7 +412,11 @@ impl SessionUi {
             }
             "emoji-shortcodes" => {
                 if let Some(settings) = &self.client_settings {
-                    if let Err(error) = settings.set_emoji_shortcodes(value == "true") {
+                    if let Err(error) = settings.apply(
+                        crate::client_settings::ClientSettingUpdate::EmojiShortcodes(
+                            value == "true",
+                        ),
+                    ) {
                         self.error_row(&format!("{error:#}"), view);
                         return;
                     }
@@ -448,7 +426,9 @@ impl SessionUi {
             "editor-padding" => {
                 if let Some(settings) = &self.client_settings {
                     if let Ok(padding) = value.parse::<u64>() {
-                        if let Err(error) = settings.set_editor_padding_x(padding) {
+                        if let Err(error) = settings.apply(
+                            crate::client_settings::ClientSettingUpdate::EditorPaddingX(padding),
+                        ) {
                             self.error_row(&format!("{error:#}"), view);
                         }
                     }
@@ -457,7 +437,11 @@ impl SessionUi {
             "autocomplete-max-visible" => {
                 if let Some(settings) = &self.client_settings {
                     if let Ok(max_visible) = value.parse::<u64>() {
-                        if let Err(error) = settings.set_autocomplete_max_visible(max_visible) {
+                        if let Err(error) = settings.apply(
+                            crate::client_settings::ClientSettingUpdate::AutocompleteMaxVisible(
+                                max_visible,
+                            ),
+                        ) {
                             self.error_row(&format!("{error:#}"), view);
                         }
                     }
@@ -465,21 +449,25 @@ impl SessionUi {
             }
             "clear-on-shrink" => {
                 self.persist_bool_setting(
-                    |settings, enabled| settings.set_clear_on_shrink(enabled),
+                    crate::client_settings::ClientSettingUpdate::ClearOnShrink,
                     value,
                     view,
                 );
             }
             "terminal-progress" => {
                 self.persist_bool_setting(
-                    |settings, enabled| settings.set_show_terminal_progress(enabled),
+                    crate::client_settings::ClientSettingUpdate::ShowTerminalProgress,
                     value,
                     view,
                 );
             }
             "idle-eviction-minutes" => {
                 if let Some(settings) = &self.client_settings {
-                    if let Err(error) = settings.set_idle_eviction_minutes(value) {
+                    if let Err(error) = settings.apply(
+                        crate::client_settings::ClientSettingUpdate::IdleEvictionMinutes(
+                            value.to_string(),
+                        ),
+                    ) {
                         self.error_row(&format!("{error:#}"), view);
                     }
                 }
@@ -532,7 +520,11 @@ impl SessionUi {
                 // Persist the default tier (new sessions start on it), then apply it to
                 // the running session through the same daemon tier switch `/tier` uses.
                 if let Some(settings) = &self.client_settings {
-                    if let Err(error) = settings.set_default_service_tier(value) {
+                    if let Err(error) = settings.apply(
+                        crate::client_settings::ClientSettingUpdate::DefaultServiceTier(
+                            value.to_string(),
+                        ),
+                    ) {
                         self.error_row(&format!("{error:#}"), view);
                         return;
                     }
@@ -584,7 +576,11 @@ impl SessionUi {
 
             "mermaid-rendering" => {
                 if let Some(settings) = &self.client_settings {
-                    if let Err(error) = settings.set_mermaid_rendering_mode(value) {
+                    if let Err(error) = settings.apply(
+                        crate::client_settings::ClientSettingUpdate::MermaidRenderingMode(
+                            value.to_string(),
+                        ),
+                    ) {
                         self.error_row(&format!("{error:#}"), view);
                         return;
                     }
@@ -594,14 +590,18 @@ impl SessionUi {
             }
             "quiet-startup" => {
                 self.persist_bool_setting(
-                    |settings, quiet| settings.set_quiet_startup(quiet),
+                    crate::client_settings::ClientSettingUpdate::QuietStartup,
                     value,
                     view,
                 );
             }
             "tree-filter-mode" => {
                 if let Some(settings) = &self.client_settings {
-                    if let Err(error) = settings.set_tree_filter_mode(value) {
+                    if let Err(error) =
+                        settings.apply(crate::client_settings::ClientSettingUpdate::TreeFilterMode(
+                            value.to_string(),
+                        ))
+                    {
                         self.error_row(&format!("{error:#}"), view);
                         return;
                     }
@@ -611,7 +611,7 @@ impl SessionUi {
             }
             "warnings-anthropic-extra-usage" => {
                 self.persist_bool_setting(
-                    |settings, enabled| settings.set_warnings_anthropic_extra_usage(enabled),
+                    crate::client_settings::ClientSettingUpdate::WarningsAnthropicExtraUsage,
                     value,
                     view,
                 );
@@ -621,7 +621,9 @@ impl SessionUi {
             }
             "theme" => {
                 if let Some(settings) = &self.client_settings {
-                    if let Err(error) = settings.set_theme(value) {
+                    if let Err(error) = settings.apply(
+                        crate::client_settings::ClientSettingUpdate::Theme(value.to_string()),
+                    ) {
                         self.error_row(&format!("{error:#}"), view);
                         return;
                     }
@@ -630,7 +632,9 @@ impl SessionUi {
             }
             "sandbox-mode" => {
                 if let Some(settings) = &self.client_settings {
-                    if let Err(error) = settings.set_sandbox_mode(value) {
+                    if let Err(error) = settings.apply(
+                        crate::client_settings::ClientSettingUpdate::SandboxMode(value.to_string()),
+                    ) {
                         self.error_row(&format!("{error:#}"), view);
                         return;
                     }
@@ -657,7 +661,11 @@ impl SessionUi {
             }
             "sandbox-network" => {
                 if let Some(settings) = &self.client_settings {
-                    if let Err(error) = settings.set_sandbox_network(value) {
+                    if let Err(error) =
+                        settings.apply(crate::client_settings::ClientSettingUpdate::SandboxNetwork(
+                            value.to_string(),
+                        ))
+                    {
                         self.error_row(&format!("{error:#}"), view);
                         return;
                     }
@@ -693,12 +701,12 @@ impl SessionUi {
     /// Persist one boolean row through the settings seam, surfacing errors.
     fn persist_bool_setting(
         &mut self,
-        set: impl FnOnce(&dyn crate::client_settings::ClientSettings, bool) -> anyhow::Result<()>,
+        update: fn(bool) -> crate::client_settings::ClientSettingUpdate,
         value: &str,
         view: &mut AgentView,
     ) {
         if let Some(settings) = &self.client_settings {
-            if let Err(error) = set(settings.as_ref(), value == "true") {
+            if let Err(error) = settings.apply(update(value == "true")) {
                 self.error_row(&format!("{error:#}"), view);
             }
         }
@@ -941,7 +949,9 @@ impl SessionUi {
     /// opens at it. A failed save lands only in the settings store's diagnostics.
     pub(crate) fn save_chat_detail(&self, view: &AgentView) {
         if let Some(settings) = &self.client_settings {
-            let _ = settings.set_chat_detail(view.detail.wire_name());
+            let _ = settings.apply(crate::client_settings::ClientSettingUpdate::ChatDetail(
+                view.detail.wire_name().to_string(),
+            ));
         }
     }
 
@@ -996,7 +1006,7 @@ impl SessionUi {
                 // An unknown theme name keeps the current theme (the startup loader's
                 // fallback).
                 if let Some(settings) = &self.client_settings {
-                    if let Some(name) = settings.theme() {
+                    if let Some(name) = settings.snapshot().theme {
                         view.theme = crate::app::load_theme(&name);
                     }
                 }

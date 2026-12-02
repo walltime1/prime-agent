@@ -18,8 +18,6 @@
 pub(crate) mod agent_blueprint;
 pub(crate) mod args;
 pub(crate) mod client_settings;
-pub(crate) mod client_traces;
-pub(crate) mod client_update;
 pub(crate) mod codex_subscription_login;
 pub(crate) mod command_registry;
 pub(crate) mod config;
@@ -36,7 +34,6 @@ pub(crate) mod global_flags;
 pub(crate) mod headless_autonomous;
 pub(crate) mod incident;
 pub(crate) mod initial_message;
-pub(crate) mod installer_update;
 pub(crate) mod interactive_mode;
 pub(crate) mod list_models;
 pub(crate) mod mcp_command;
@@ -47,13 +44,11 @@ pub(crate) mod prime_inference_login;
 pub(crate) mod prompt_command;
 pub(crate) mod provider_login;
 pub(crate) mod public_command;
-pub(crate) mod self_update;
 pub(crate) mod session_export;
 pub(crate) mod sessions_table_format;
 pub(crate) mod skills_command;
 pub(crate) mod subscription_login;
 pub(crate) mod telemetry_notice;
-pub(crate) mod traces_login;
 
 /// The runtime boundary: everything a mode-runner crate implements to plug
 /// into the `prime-agent` binary, plus the entry point that drives it.

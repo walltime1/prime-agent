@@ -811,10 +811,6 @@ impl SessionUi {
     /// stops a parked backgrounded cell through the scoped abort, and a running user bash aborts
     /// alongside. The side-question abort stays at the call sites.
     pub(super) fn interrupt_running_work(&self, view: &AgentView) {
-        // Abort the trace upload sweep first.
-        if let Some(run) = &self.trace_upload {
-            run.cancel.cancel();
-        }
         if view.compaction.is_some() {
             // The interrupt cancels the compaction run only — the agent is not
             // streaming, so no turn abort goes out.

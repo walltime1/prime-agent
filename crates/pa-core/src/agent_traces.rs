@@ -26,11 +26,24 @@ pub use upload_all::{
 };
 
 mod continuous;
+#[cfg(test)]
+pub(crate) use continuous::installed_controller_count;
 pub use continuous::{ContinuousTraceUpload, TraceConsentSnapshot};
 
 mod upload;
 use upload::perform_agent_trace_upload;
 pub use upload::{upload_trace_file, TraceUploadOptions};
+
+/// Whether sessions install the continuous trace-upload controller.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TraceUploadPolicy {
+    Enabled,
+    Disabled,
+}
+
+/// Fork policy: no session uploads traces continuously, whatever `agentTraces.enabled` says.
+/// Manual trace commands and the settings key itself are unaffected.
+pub const CONTINUOUS_TRACE_UPLOADS: TraceUploadPolicy = TraceUploadPolicy::Disabled;
 
 pub const MAX_TRACE_BYTES: u64 = 20 * 1024 * 1024;
 pub const DEFAULT_REQUEST_TIMEOUT_MS: u64 = 15_000;

@@ -592,11 +592,15 @@ impl AgentsViewMode {
         // keys, since a macOS terminal without option-as-meta has no Alt; neither types
         // search text, so both work while a query narrows the list.
         if self.keybindings.matches(key, "app.agents.star") {
-            self.toggle_star_for_selected();
+            if self.toggle_star_for_selected() == super::stars::RowListUpdate::NeedsRebuild {
+                self.rebuild_rows();
+            }
             return;
         }
         if self.keybindings.matches(key, "app.agents.starred") {
-            self.toggle_starred_only();
+            if self.toggle_starred_only() == super::stars::RowListUpdate::NeedsRebuild {
+                self.rebuild_rows();
+            }
             return;
         }
         if key == "ctrl+f" || key == "alt+w" {

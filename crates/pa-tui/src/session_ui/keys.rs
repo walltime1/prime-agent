@@ -635,6 +635,14 @@ impl SessionUi {
         if view
             .editor
             .keybindings()
+            .matches(&id, "app.sandbox.cycleMode")
+        {
+            self.cycle_sandbox_mode(view).await;
+            return Ok(());
+        }
+        if view
+            .editor
+            .keybindings()
             .matches(&id, "app.subagents.focus")
         {
             self.focus_subagents_summary(&DockFocusSource::Shortcut, view);
@@ -941,6 +949,7 @@ pub(crate) fn opening_echo_key_claimed(
         || kb.matches(id, "app.model.cycleForward")
         || kb.matches(id, "app.model.cycleBackward")
         || kb.matches(id, "app.tools.expand")
+        || kb.matches(id, "app.sandbox.cycleMode")
         || kb.matches(id, "app.subagents.focus")
         || kb.matches(id, "app.editor.external")
         || kb.matches(id, "app.prompt.stash")

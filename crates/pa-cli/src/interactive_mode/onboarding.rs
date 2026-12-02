@@ -169,8 +169,8 @@ impl pa_tui::interactive::OnboardingSink for SettingsOnboardingSink {
     }
 
     fn agent_traces_choice_written(&self) -> bool {
-        pa_core::settings::SettingsManager::create(&self.cwd, &self.agent_dir)
-            .agent_traces_choice_written()
+        // Fork policy: trace sharing is disabled, so the consent question is never asked.
+        true
     }
 
     fn set_agent_traces_enabled(&self, enabled: bool) -> Result<()> {

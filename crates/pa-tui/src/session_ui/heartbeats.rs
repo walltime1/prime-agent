@@ -57,6 +57,102 @@ impl SessionUi {
         Ok(())
     }
 
+    /// `/heartbeat [status|pause|resume|stop|...]`: the session's own heartbeat through the
+    /// daemon's `heartbeat_get` / `heartbeat_set` / `heartbeat_update`, then the same catalog
+    /// refresh the `/heartbeats` view triggers.
+    pub(crate) async fn run_heartbeat_command(&mut self, args: &str, view: &mut AgentView) {
+        use pa_types::heartbeat_command::{parse_heartbeat_command, HeartbeatCommand};
+        let command = match parse_heartbeat_command(args) {
+            Ok(command) => command,
+            Err(usage) => {
+                view.editor.set_text(&format!("/heartbeat {args}"));
+                self.error_row(&usage, view);
+                return;
+            }
+        };
+        let active_session_id = self.active_session_id.clone();
+        let (request, success_prefix) = match &command {
+            HeartbeatCommand::Status => (
+                DaemonCommand::HeartbeatGet {
+                    id: None,
+                    active_session_id,
+                    rest: Map::default(),
+                },
+                "Heartbeat",
+            ),
+            HeartbeatCommand::Pause => (
+                heartbeat_update("pause", active_session_id),
+                "Heartbeat paused",
+            ),
+            HeartbeatCommand::Resume => (
+                heartbeat_update("resume", active_session_id),
+                "Heartbeat resumed",
+            ),
+            HeartbeatCommand::Clear => (
+                heartbeat_update("clear", active_session_id),
+                "Heartbeat stopped",
+            ),
+            HeartbeatCommand::Set {
+                schedule,
+                instruction,
+                delivery,
+            } => (
+                DaemonCommand::HeartbeatSet {
+                    id: None,
+                    active_session_id,
+                    schedule: schedule.clone(),
+                    prompt: instruction.clone(),
+                    delivery_mode: delivery.map(|mode| Value::String(mode.as_wire().to_string())),
+                    promote_owned_session: None,
+                    rest: Map::default(),
+                },
+                "Heartbeat set",
+            ),
+        };
+        let data = match self
+            .bounded_request(Duration::from_millis(UI_REQUEST_TIMEOUT_MS), request)
+            .await
+        {
+            Ok(data) => data,
+            Err(error) => {
+                self.error_row(&format!("{error:#}"), view);
+                return;
+            }
+        };
+        if let Some(job) = data
+            .get("heartbeat")
+            .and_then(crate::heartbeats_picker::parse_heartbeat_job)
+        {
+            let delivery = if job.delivery_mode.as_deref() == Some("follow_up") {
+                "follow-up"
+            } else {
+                "steer"
+            };
+            let paused = if job.status == "paused" {
+                " (paused)"
+            } else {
+                ""
+            };
+            self.note(
+                &format!(
+                    "{success_prefix}{paused}: {} · {delivery} · {}",
+                    job.schedule_expression, job.prompt
+                ),
+                view,
+            );
+        } else {
+            let text = match command {
+                HeartbeatCommand::Pause => "No heartbeat to pause",
+                HeartbeatCommand::Resume => "No heartbeat to resume",
+                HeartbeatCommand::Clear => "No heartbeat to stop",
+                HeartbeatCommand::Status | HeartbeatCommand::Set { .. } => "No heartbeat is set",
+            };
+            self.note(text, view);
+        }
+        self.spawn_heartbeat_refresh();
+        self.dirty = true;
+    }
+
     /// Run one heartbeat management request: the daemon owns the job; the updated job (or the
     /// stop's removal) patches the open view locally, and a failure surfaces as the view's error
     /// row.
@@ -275,4 +371,13 @@ pub(super) fn paused_heartbeat_count(heartbeats: &[HeartbeatEntry]) -> usize {
         .iter()
         .filter(|entry| entry.job.status == "paused")
         .count()
+}
+
+fn heartbeat_update(action: &str, active_session_id: String) -> DaemonCommand {
+    DaemonCommand::HeartbeatUpdate {
+        id: None,
+        active_session_id,
+        action: Value::String(action.to_string()),
+        rest: Map::default(),
+    }
 }

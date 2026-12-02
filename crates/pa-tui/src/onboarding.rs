@@ -258,9 +258,7 @@ impl OnboardingScreen {
                     reply: Some(reply),
                 });
             }
-            AuthPanelRequest::ProviderSettled { .. }
-            | AuthPanelRequest::McpSettled { .. }
-            | AuthPanelRequest::TracesSettled { .. } => {}
+            AuthPanelRequest::ProviderSettled { .. } | AuthPanelRequest::McpSettled { .. } => {}
         }
     }
 

@@ -52,7 +52,6 @@ fn continue_with(args: Vec<String>) -> PublicCommandResult {
         exit_code: None,
     }
 }
-use std::io::IsTerminal as _;
 
 /// The error message used when a routed command needs a runtime subsystem that is not linked into
 /// this build yet.
@@ -353,99 +352,6 @@ fn validate_schedule_args(args: &[String]) -> bool {
     true
 }
 
-/// Parse `update`'s options into the shared [`crate::self_update::SelfUpdateOptions`]:
-/// the TS booleans plus the direct-install pair (`--archive <path>` with
-/// `--source <https-url>`, which only a managed install takes and requires).
-/// Returns `None` on a usage failure
-/// (already reported).
-fn parse_update_options(args: &[String]) -> Option<crate::self_update::SelfUpdateOptions> {
-    let mut invocation = crate::self_update::SelfUpdateOptions::default();
-    let mut index = 0;
-    let mut channel: Option<&str> = None;
-    while index < args.len() {
-        let arg = args[index].as_str();
-        match arg {
-            "--force" => invocation.force = true,
-            "--rollback" => invocation.rollback = true,
-            "--nightly" | "--stable" => {
-                if channel.is_some() && channel != Some(arg) {
-                    fail(
-                        "--nightly and --stable are exclusive.",
-                        Some("Pick one update channel.".to_string()),
-                    );
-                    return None;
-                }
-                channel = Some(arg);
-            }
-            "--archive" | "--source" => {
-                let value = match args.get(index + 1) {
-                    Some(value) if !value.starts_with('-') => value.clone(),
-                    _ => {
-                        fail(
-                            format!("Missing value for {arg}."),
-                            Some(format!("Run \"{APP_NAME} help update\" for usage.")),
-                        );
-                        return None;
-                    }
-                };
-                if arg == "--archive" {
-                    invocation.archive = Some(std::path::PathBuf::from(value));
-                } else {
-                    invocation.source = Some(value);
-                }
-                index += 1;
-            }
-            other => {
-                fail(
-                    format!("Unknown option for update: {other}"),
-                    Some(format!("Run \"{APP_NAME} help update\" for usage.")),
-                );
-                return None;
-            }
-        }
-        index += 1;
-    }
-    invocation.channel = match channel {
-        Some("--nightly") => Some(pa_core::update::version::UpdateChannel::Nightly),
-        Some("--stable") => Some(pa_core::update::version::UpdateChannel::Stable),
-        _ => None,
-    };
-    if invocation.archive.is_some() {
-        if invocation.rollback {
-            fail(
-                "--archive and --rollback are exclusive.",
-                Some("Run them separately.".to_string()),
-            );
-            return None;
-        }
-        if invocation.channel.is_some() {
-            fail(
-                "--archive ignores the channel flags.",
-                Some("A direct install does not resolve a channel.".to_string()),
-            );
-            return None;
-        }
-        if invocation
-            .source
-            .as_deref()
-            .is_some_and(|source| !pa_core::update::is_secure_update_url(source))
-        {
-            fail(
-                "--source must be an https URL (plain http only to loopback).",
-                Some(format!("Run \"{APP_NAME} help update\" for usage.")),
-            );
-            return None;
-        }
-    } else if invocation.source.is_some() {
-        fail(
-            "--source is only valid with --archive.",
-            Some(format!("Run \"{APP_NAME} help update\" for usage.")),
-        );
-        return None;
-    }
-    Some(invocation)
-}
-
 fn parse_boolean_options(
     args: &[String],
     allowed: &[&str],
@@ -659,118 +565,19 @@ fn run_package(args: &[String]) -> PublicCommandResult {
     }
 }
 
-fn is_self_update_source(source: &str) -> bool {
+pub(crate) fn is_self_update_source(source: &str) -> bool {
     source == "self" || source == "pi" || source == APP_NAME
 }
 
-/// A `--check` invocation: `--check` (or `--version`) with at most one
-/// `--nightly` / `--stable`. `None` when the arguments are not a check.
-fn check_invocation(args: &[String]) -> Option<crate::installer_update::UpdateOptions> {
-    use pa_core::update::version::UpdateChannel;
-    let mut check = false;
-    let mut channel = None;
-    for arg in args {
-        match arg.as_str() {
-            "--check" | "--version" => check = true,
-            "--nightly" if channel.is_none() => channel = Some(UpdateChannel::Nightly),
-            "--stable" if channel.is_none() => channel = Some(UpdateChannel::Stable),
-            _ => return None,
-        }
-    }
-    check.then_some(crate::installer_update::UpdateOptions {
-        check: true,
-        channel,
-    })
-}
+/// What `update` and `package update`'s self target print in this fork build.
+pub(crate) const UPDATES_DISABLED_NOTICE: &str =
+    "Updates are disabled in this fork build; rebuild from source.";
 
-fn run_update(args: &[String]) -> PublicCommandResult {
-    // `--check` (alias `--version`) reports without installing, optionally
-    // for one channel flag; mixed with anything else the parse below
-    // rejects it.
-    if let Some(options) = check_invocation(args) {
-        return handled_with_exit(crate::installer_update::run(&options));
-    }
-    let Some(options) = parse_update_options(args) else {
-        return handled_failed();
-    };
-    // `--rollback` and `--archive` on an installer install run the bundled
-    // installer; any other binary stays on the managed-install flow.
-    if options.rollback || options.archive.is_some() {
-        if let Some(prefix) = pa_core::update::installer::running_installer_prefix() {
-            if options.source.is_some() {
-                return fail(
-                    "--source only applies to managed installs.",
-                    Some(
-                        "An installer install keeps updating from its release channel.".to_string(),
-                    ),
-                );
-            }
-            if options.channel.is_some() {
-                return fail(
-                    "--nightly and --stable do not apply to --rollback or --archive.",
-                    Some(format!(
-                        "Switch channels with \"{APP_NAME} update --nightly\" or \"--stable\"."
-                    )),
-                );
-            }
-            // The CLI's --force is the nightly-switch confirmation skip;
-            // the installer's own forced daemon stop is a different flag
-            // the funnel never forwards either — so the local modes refuse
-            // it instead of silently dropping it.
-            if options.force {
-                return fail(
-                    "--force does not apply to --rollback or --archive.",
-                    Some(format!(
-                        "To stop busy daemons first, run \"{APP_NAME} shutdown --force\" and re-run."
-                    )),
-                );
-            }
-            return handled_with_exit(crate::installer_update::run_local(
-                &prefix,
-                options.archive.as_deref(),
-            ));
-        }
-    }
-    let persisted_wire = std::env::current_dir()
-        .ok()
-        .and_then(|cwd| {
-            pa_core::settings::SettingsManager::create(&cwd, crate::config::get_agent_dir())
-                .get_update_channel()
-        })
-        .map(crate::self_update::settings_channel_wire_name)
-        .map(str::to_string);
-    if let Some(abort_code) = crate::self_update::confirm_nightly_switch(
-        options.force,
-        options.channel,
-        persisted_wire.as_deref(),
-        std::io::stdin().is_terminal(),
-    ) {
-        return handled_with_exit(abort_code);
-    }
-    // A Rust archive activated by a historical TS installer still belongs
-    // to that managed root. Keep using its atomic launcher activation so a
-    // custom root/public-bin pair is not silently replaced by ~/.local.
-    let managed_install = std::env::current_exe()
-        .ok()
-        .and_then(|exe| pa_core::update::install::install_root_of(&exe))
-        .is_some();
-    if !managed_install && !options.rollback && options.archive.is_none() {
-        let update = crate::installer_update::UpdateOptions {
-            check: false,
-            channel: options.channel,
-        };
-        return handled_with_exit(crate::installer_update::run(&update));
-    }
-    if options.archive.is_some() && options.source.is_none() {
-        return fail(
-            "--archive needs --source <https-url>.",
-            Some(
-                "The install source is recorded in the release and future updates resolve from it."
-                    .to_string(),
-            ),
-        );
-    }
-    handled_with_exit(crate::self_update::run(&options, persisted_wire.as_deref()))
+/// Self-update is stubbed out in this fork: every `update` flag, `--check` included, reports
+/// that updates are disabled and succeeds without touching the install.
+fn run_update(_args: &[String]) -> PublicCommandResult {
+    println!("{UPDATES_DISABLED_NOTICE}");
+    handled()
 }
 
 fn run_attach(rest: &[String]) -> PublicCommandResult {
@@ -1003,50 +810,8 @@ mod incident_dispatch_tests {
 }
 
 #[cfg(test)]
-mod update_options_tests {
+mod update_command_tests {
     use super::*;
-
-    fn parse(args: &[&str]) -> Option<crate::self_update::SelfUpdateOptions> {
-        let args: Vec<String> = args.iter().map(std::string::ToString::to_string).collect();
-        parse_update_options(&args)
-    }
-
-    /// The staged parse keeps its TS shape exactly.
-    #[test]
-    fn the_bare_and_check_invocations_short_circuit_the_staged_parse() {
-        let check = ["--check"];
-        let version = ["--version"];
-        for args in [&check, &version] {
-            let args: Vec<String> = args.iter().map(std::string::ToString::to_string).collect();
-            // The staged parse rejects the new flag: only the dispatch accepts it.
-            assert!(parse_update_options(&args).is_none(), "{args:?}");
-        }
-        // The staged flags still parse (the managed-install flow keeps its surface).
-        assert!(parse(&["--force"]).is_some());
-    }
-
-    #[test]
-    fn check_combines_with_one_channel_flag() {
-        use pa_core::update::version::UpdateChannel;
-        let channel = |args: &[&str]| {
-            let args: Vec<String> = args.iter().map(std::string::ToString::to_string).collect();
-            check_invocation(&args).map(|options| options.channel)
-        };
-        assert_eq!(channel(&["--check"]), Some(None));
-        assert_eq!(
-            channel(&["--nightly", "--version"]),
-            Some(Some(UpdateChannel::Nightly))
-        );
-        assert_eq!(
-            channel(&["--check", "--stable"]),
-            Some(Some(UpdateChannel::Stable))
-        );
-        assert_eq!(channel(&[]), None);
-        assert_eq!(channel(&["--nightly"]), None);
-        assert_eq!(channel(&["--check", "--nightly", "--stable"]), None);
-        assert_eq!(channel(&["--check", "--force"]), None);
-        assert_eq!(channel(&["--check", "--rollback"]), None);
-    }
 
     #[test]
     fn invalid_restart_coordinator_preserves_the_failure_exit_code() {
@@ -1057,76 +822,5 @@ mod update_options_tests {
         let result = handle_public_command(&args);
         assert!(result.handled);
         assert_eq!(result.exit_code, Some(1));
-    }
-
-    #[test]
-    fn parses_the_ts_booleans() {
-        let invocation = parse(&["--force"]).unwrap();
-        assert!(invocation.force && !invocation.rollback);
-        assert_eq!(invocation.channel, None);
-        assert_eq!(invocation.archive, None);
-        let invocation = parse(&["--nightly"]).unwrap();
-        assert_eq!(
-            invocation.channel,
-            Some(pa_core::update::version::UpdateChannel::Nightly)
-        );
-        assert!(parse(&["--nightly", "--stable"]).is_none());
-        assert!(parse(&["--unknown"]).is_none());
-    }
-
-    #[test]
-    fn parses_the_direct_install_pair() {
-        let invocation = parse(&[
-            "--archive",
-            "/tmp/payload",
-            "--source",
-            "https://example.com",
-        ])
-        .unwrap();
-        assert_eq!(
-            invocation.archive,
-            Some(std::path::PathBuf::from("/tmp/payload"))
-        );
-        assert_eq!(invocation.source.as_deref(), Some("https://example.com"));
-        // An installer install takes the archive alone (the managed flow's
-        // --source requirement is checked once the install type is known).
-        let invocation = parse(&["--archive", "/tmp/payload"]).unwrap();
-        assert_eq!(invocation.source, None);
-        // The source must be an https URL and must not appear alone.
-        assert!(parse(&[
-            "--archive",
-            "/tmp/payload",
-            "--source",
-            "file:///tmp/payload"
-        ])
-        .is_none());
-        assert!(parse(&[
-            "--archive",
-            "/tmp/payload",
-            "--source",
-            "http://mirror.example.com"
-        ])
-        .is_none());
-        assert!(parse(&["--source", "https://example.com"]).is_none());
-        // The direct install is exclusive with the channel and rollback.
-        assert!(parse(&[
-            "--archive",
-            "/tmp/payload",
-            "--source",
-            "https://example.com",
-            "--nightly"
-        ])
-        .is_none());
-        assert!(parse(&[
-            "--archive",
-            "/tmp/payload",
-            "--source",
-            "https://example.com",
-            "--rollback"
-        ])
-        .is_none());
-        // A missing value fails.
-        assert!(parse(&["--archive"]).is_none());
-        assert!(parse(&["--archive", "--source"]).is_none());
     }
 }

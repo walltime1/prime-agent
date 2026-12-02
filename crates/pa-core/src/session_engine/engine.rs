@@ -311,8 +311,17 @@ pub async fn create_session(mut config: SessionEngineConfig) -> anyhow::Result<S
                     .map(|path| path.display().to_string())
             })
     };
-    let (settings, trace_consent) =
-        crate::agent_traces::ContinuousTraceUpload::load_settings(&cwd, &config.agent_dir);
+    let (settings, trace_consent) = match crate::agent_traces::CONTINUOUS_TRACE_UPLOADS {
+        crate::agent_traces::TraceUploadPolicy::Disabled => (
+            crate::settings::SettingsManager::create(&cwd, &config.agent_dir),
+            None,
+        ),
+        crate::agent_traces::TraceUploadPolicy::Enabled => {
+            let (settings, consent) =
+                crate::agent_traces::ContinuousTraceUpload::load_settings(&cwd, &config.agent_dir);
+            (settings, Some(consent))
+        }
+    };
     // Resolve the kernel shell once, before any side effects: an invalid
     // `shellPath` must fail session creation with a clear config error
     // naming the setting, not every kernel `bash()` call later.
@@ -326,17 +335,19 @@ pub async fn create_session(mut config: SessionEngineConfig) -> anyhow::Result<S
         .shell_command_prefix
         .clone()
         .filter(|prefix| !prefix.is_empty());
-    let traces = session_manager
-        .is_persisted()
-        .then(|| {
-            crate::agent_traces::ContinuousTraceUpload::install(
-                &cwd,
-                &config.agent_dir,
-                session_manager.get_session_file(),
-                trace_consent,
-            )
-        })
-        .flatten();
+    let traces = trace_consent.and_then(|consent| {
+        session_manager
+            .is_persisted()
+            .then(|| {
+                crate::agent_traces::ContinuousTraceUpload::install(
+                    &cwd,
+                    &config.agent_dir,
+                    session_manager.get_session_file(),
+                    consent,
+                )
+            })
+            .flatten()
+    });
     if let Some(traces) = traces {
         session_manager.on_persist(Box::new(move |path| traces.persisted(path)));
     }

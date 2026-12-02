@@ -3,8 +3,8 @@
 use super::{
     create_session, effort_picker, info_commands, terminal_columns, AgentView, AuthSelectorKind,
     ChatEntry, CommandCatalogUpdate, DaemonCommand, DockFold, Duration, InfoContent, Map, Overlay,
-    PendingConfirm, RebuildKind, Result, SessionUi, SlashCommandExecution, SlashCommandRegistry,
-    StatusKind, SubmitBehavior, Value, UI_REQUEST_TIMEOUT_MS,
+    RebuildKind, Result, SessionUi, SlashCommandExecution, SlashCommandRegistry, StatusKind,
+    SubmitBehavior, Value, UI_REQUEST_TIMEOUT_MS,
 };
 use std::path::Path;
 
@@ -322,72 +322,6 @@ impl SessionUi {
                 };
                 self.open_import_confirm(&command_text, view);
             }
-            "traces" => {
-                self.handle_traces_command(resolved, view).await?;
-            }
-            // `/nightly [on|off|status]` (TS `interactive-mode.ts`
-            // 5455-5484): status resolves the effective channel; on (or
-            // bare) and off/stable save the `updateChannel` setting that
-            // `/update` and `prime-agent update` follow.
-            "nightly" => {
-                let arg = resolved.args.trim().to_lowercase();
-                if arg == "status" {
-                    // The channel resolves through the client-settings seam; a surface
-                    // without it never claims a channel.
-                    let Some(settings) = &self.client_settings else {
-                        self.note("/nightly is not available in this client yet", view);
-                        return Ok(());
-                    };
-                    let preferred = settings.update_channel();
-                    let channel = settings.effective_update_channel(&view.chrome.version);
-                    let source = if preferred.is_some() {
-                        "set in settings"
-                    } else {
-                        "inferred from the running version"
-                    };
-                    self.note(
-                        &format!(
-                            "Updates follow the {channel} channel ({source}). v{} installed.",
-                            view.chrome.version
-                        ),
-                        view,
-                    );
-                    return Ok(());
-                }
-                if arg == "off" || arg == "stable" {
-                    // The pin persists through the client-settings seam; a surface without
-                    // it never claims the pin.
-                    let Some(settings) = &self.client_settings else {
-                        self.note("/nightly is not available in this client yet", view);
-                        return Ok(());
-                    };
-                    if let Err(error) = settings.set_update_channel("stable") {
-                        self.error_row(&format!("{error:#}"), view);
-                        return Ok(());
-                    }
-                    self.note(
-                        "Updates now follow the stable channel. Run /update to install the latest build.",
-                        view,
-                    );
-                    return Ok(());
-                }
-                if !arg.is_empty() && arg != "on" {
-                    self.error_row("Usage: /nightly [on|off|status]", view);
-                    return Ok(());
-                }
-                let Some(settings) = &self.client_settings else {
-                    self.note("/nightly is not available in this client yet", view);
-                    return Ok(());
-                };
-                if let Err(error) = settings.set_update_channel("nightly") {
-                    self.error_row(&format!("{error:#}"), view);
-                    return Ok(());
-                }
-                self.note(
-                    "Updates now follow the nightly channel. Run /update to install the latest nightly build.",
-                    view,
-                );
-            }
             // `/factory [on|off|status]`: the factory's opt-in gate (the
             // operator's directive: the factory is disabled until the
             // user turns it on). The toggle persists `factory.enabled` —
@@ -404,7 +338,9 @@ impl SessionUi {
                             self.note("/factory is not available in this client yet", view);
                             return Ok(());
                         };
-                        if let Err(error) = settings.set_factory_enabled(true) {
+                        if let Err(error) = settings.apply(
+                            crate::client_settings::ClientSettingUpdate::FactoryEnabled(true),
+                        ) {
                             self.error_row(&format!("{error:#}"), view);
                             return Ok(());
                         }
@@ -469,7 +405,9 @@ impl SessionUi {
                             self.note("/factory is not available in this client yet", view);
                             return Ok(());
                         };
-                        if let Err(error) = settings.set_factory_enabled(false) {
+                        if let Err(error) = settings.apply(
+                            crate::client_settings::ClientSettingUpdate::FactoryEnabled(false),
+                        ) {
                             self.error_row(&format!("{error:#}"), view);
                             return Ok(());
                         }
@@ -488,7 +426,7 @@ impl SessionUi {
                             self.note("/factory is not available in this client yet", view);
                             return Ok(());
                         };
-                        if settings.factory_enabled() {
+                        if settings.snapshot().factory_enabled {
                             self.note(
                                 "The factory is enabled. Run /factory off to disable it.",
                                 view,
@@ -502,62 +440,6 @@ impl SessionUi {
                     }
                     _ => self.error_row("Usage: /factory [on|off|status]", view),
                 }
-            }
-            // `/telemetry [status|on|off]`: the report (on/off and why, the
-            // endpoint, the installation id), or the persisted switch the
-            // running telemetry clients re-read at their next send.
-            "telemetry" => {
-                let Some(settings) = &self.client_settings else {
-                    self.note("/telemetry is not available in this client yet", view);
-                    return Ok(());
-                };
-                let report = match resolved.args.trim().to_lowercase().as_str() {
-                    "" | "status" => Ok(settings.telemetry_status()),
-                    "on" => settings.set_telemetry_enabled(true),
-                    "off" => settings.set_telemetry_enabled(false),
-                    _ => {
-                        self.error_row("Usage: /telemetry [status|on|off]", view);
-                        return Ok(());
-                    }
-                };
-                match report {
-                    Ok(report) => self.note(&report, view),
-                    Err(error) => self.error_row(&format!("{error:#}"), view),
-                }
-            }
-            // `/update` (the TS->Rust migration path): the confirm, then
-            // the download+install runs OUT-OF-BAND (a background task —
-            // the TUI stays mounted, the daemon keeps running, and the
-            // update replaces only the on-disk binary, so the new build
-            // takes effect on restart and nothing here blocks or tears
-            // down; there is no busy guard to keep). The confirm carries
-            // the preserve invariant: sessions and configuration
-            // (~/.prime/agent) are never touched.
-            "update" => {
-                if !resolved.args.trim().is_empty() {
-                    view.editor.set_text(text);
-                    self.error_row("Usage: /update", view);
-                    return Ok(());
-                }
-                if self.update_in_flight {
-                    self.note_as(
-                        "An update is already running; its outcome lands here when it finishes.",
-                        StatusKind::Warning,
-                        view,
-                    );
-                    return Ok(());
-                }
-                view.editor.set_text("");
-                // The message is hand-wrapped to fit the panel rows (the
-                // confirm renders each line truncated, never wrapped).
-                view.overlay = Some(Overlay::Confirm {
-                    panel: crate::confirm::ConfirmPanel::yes_no(
-                        "Update Prime Agent",
-                        "Update installs the latest Prime Agent build;\nyour sessions and configuration (~/.prime/agent) are never touched.\n\nThe update runs in the background — restart prime-agent after it\nfinishes to run the new build.",
-                    ),
-                    pending: PendingConfirm::Update,
-                });
-                self.dirty = true;
             }
             // The auth flows run in the client process; other management subcommands
             // surface through the `mcp` CLI command instead of the TUI.
@@ -744,23 +626,6 @@ impl SessionUi {
                     InfoContent::Rows(info_commands::logs_rows(&agent_dir.join("logs"))),
                 );
                 self.track_menu_opened("logs", "command");
-            }
-            // The shipped CHANGELOG.md entries, newest first; the TS accent `What's
-            // New` title is the panel's title.
-            "changelog" => {
-                if !resolved.args.is_empty() {
-                    view.editor.set_text(text);
-                    self.error_row("Usage: /changelog", view);
-                    return Ok(());
-                }
-                self.open_info_panel(
-                    view,
-                    Some("What's New".to_string()),
-                    InfoContent::Markdown(info_commands::changelog_markdown(
-                        &Self::changelog_path(),
-                    )),
-                );
-                self.track_menu_opened("changelog", "command");
             }
             "settings" => {
                 if !resolved.args.is_empty() {
@@ -1013,6 +878,9 @@ impl SessionUi {
                     }
                 }
             }
+            "heartbeat" => {
+                self.run_heartbeat_command(&resolved.args, view).await;
+            }
             "heartbeats" => {
                 if !resolved.args.is_empty() {
                     view.editor
@@ -1152,7 +1020,7 @@ impl SessionUi {
         let skills = if self
             .client_settings
             .as_ref()
-            .is_none_or(|settings| settings.enable_skill_commands())
+            .is_none_or(|settings| settings.snapshot().enable_skill_commands)
         {
             self.skill_commands_cache.clone()
         } else {
