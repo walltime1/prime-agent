@@ -254,7 +254,34 @@ pub(crate) async fn run_loop(
                                     || lower.contains("\"arguments\"")
                                     || lower.contains("<name>")
                                     || lower.contains("name=");
-                                has_tag && has_call_shape
+                                if has_tag && has_call_shape {
+                                    return true;
+                                }
+                                // A bare `{"name": <registered tool>, "args": {...}}`
+                                // object with no surrounding tag.
+                                text.text.match_indices('{').any(|(start, _)| {
+                                    let Some(Ok(serde_json::Value::Object(call))) =
+                                        serde_json::Deserializer::from_str(&text.text[start..])
+                                            .into_iter::<serde_json::Value>()
+                                            .next()
+                                    else {
+                                        return false;
+                                    };
+                                    let has_args = call
+                                        .get("args")
+                                        .or_else(|| call.get("arguments"))
+                                        .is_some_and(serde_json::Value::is_object);
+                                    let names_a_tool = call
+                                        .get("name")
+                                        .and_then(serde_json::Value::as_str)
+                                        .is_some_and(|name| {
+                                            current_context
+                                                .tools
+                                                .iter()
+                                                .any(|tool| tool.name() == name)
+                                        });
+                                    has_args && names_a_tool
+                                })
                             }
                             AssistantContent::Thinking(_) | AssistantContent::ToolCall(_) => false,
                         })

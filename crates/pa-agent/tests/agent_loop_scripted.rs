@@ -615,6 +615,27 @@ async fn pseudo_tool_call_text_is_nudged_to_a_real_tool_call() {
 }
 
 #[tokio::test]
+async fn bare_json_tool_call_text_is_nudged_to_a_real_tool_call() {
+    let echo = EchoTool::new("echo");
+    let (agent, provider, _events) = scripted_agent(vec![echo.clone()]).await;
+    provider.push_text_turn(
+        "Let me look first.\n\n{\"name\":\"echo\",\"args\":{\"text\":\"ls -la /private/tmp/maths\"}}",
+    );
+    provider.push_tool_call_turn(
+        None,
+        vec![("call-1", "echo", serde_json::json!({ "text": "fixed" }))],
+    );
+    provider.push_text_turn("done");
+
+    agent.prompt("go").await.unwrap();
+    agent.wait_for_idle().await;
+
+    assert_eq!(echo.calls.load(Ordering::SeqCst), 1);
+    let state = agent.state().await;
+    assert_eq!(state.messages.len(), 6);
+}
+
+#[tokio::test]
 async fn repeated_pseudo_tool_call_text_stops_after_nudge_limit() {
     let echo = EchoTool::new("echo");
     let (agent, provider, _events) = scripted_agent(vec![echo.clone()]).await;
